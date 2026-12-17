@@ -1,4 +1,4 @@
-import { makeState, generateTrade, starsOf } from "./engine.js?v=6";
+import { makeState, generateTrade, starsOf } from "./engine.js?v=7";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -13,9 +13,8 @@ let league = null, mode = "balanced", busy = false;
 let teamA = null, teamB = null, trade = null, hasResult = false;
 
 // ---------- Logo wheel ----------
-// Centre logo is big and bright; neighbours get smaller, dimmer and gently tilted, like a drum.
-const STEP = 0.42; // angle between two logos (rad) ≈ 24°
-
+// Flat wheel: the centre logo is big and fully bright; the further a logo is from the centre,
+// the smaller and fainter it gets.
 class Wheel {
   constructor(el, teams) {
     this.el = el; this.teams = teams; this.N = teams.length; this.drum = el.querySelector('.drum');
@@ -30,24 +29,22 @@ class Wheel {
     this.measure();
     this.render();
   }
-  measure() { this.L = this.items[0].offsetWidth || this.el.clientWidth * 0.77; this.R = 2.4 * this.L; }
+  measure() { this.L = this.items[0].offsetWidth || this.el.clientWidth * 0.77; }
   render() {
-    const N = this.N, R = this.R, k = 1 - 0.38 * this.u;
-    this.drum.style.transform = `translateZ(${(-R * k).toFixed(1)}px) scale(${k.toFixed(4)})`;
+    const N = this.N, L = this.L, k = 1 - 0.38 * this.u;
+    this.drum.style.transform = `scale(${k.toFixed(4)})`;
     for (let i = 0; i < N; i++) {
       let d = i - this.p;
       d = ((((d + N / 2) % N) + N) % N) - N / 2;
       const a = Math.abs(d), it = this.items[i];
       if (a > 1.7) { if (it._h !== true) { it.style.opacity = 0; it._h = true; } continue; }
       it._h = false;
-      const th = d * STEP;
-      const t = Math.min(1, Math.max(0, (a - 0.95) / 0.75));   // 0 up to the first neighbour, 1 at the fade-out distance
-      const edge = 1 - t * t * (3 - 2 * t);                    // smoothstep: logos melt away softly at the ends
+      const base = Math.pow(Math.max(0, 1 - a / 1.7), 1.1);   // brightness: 1 in the centre, fading outwards
       const center = Math.max(0, 1 - a * 1.6);
-      const o = edge * (1 - 0.14 * Math.min(a, 1)) * (this.fade + (1 - this.fade) * center);
-      const s = 1 - 0.17 * Math.min(a, 1.7);                   // neighbours clearly smaller than the centre
+      const o = base * (this.fade + (1 - this.fade) * center);
+      const s = 1 - 0.3 * Math.min(a, 1.2);                   // smaller away from the centre
       it.style.opacity = o.toFixed(3);
-      it.style.transform = `rotateX(${(-th).toFixed(4)}rad) translateZ(${R.toFixed(1)}px) scale(${s.toFixed(3)})`;
+      it.style.transform = `translateY(${(d * L * 0.95).toFixed(1)}px) scale(${s.toFixed(3)})`;
     }
   }
   spinTo(idx, ms) {
@@ -87,6 +84,17 @@ class Wheel {
 }
 
 let wheelA, wheelB, order = [];
+
+// Very slow idle rotation while nothing is happening (before the first spin and after a result is cleared).
+const IDLE = [0.16, 0.13]; // logos per second
+let idleLast = performance.now();
+function idleLoop(now) {
+  const dt = Math.min(0.1, (now - idleLast) / 1000); idleLast = now;
+  if (!reduce && wheelA && !busy && !hasResult) {
+    [wheelA, wheelB].forEach((w, i) => { if (!w.spinning) { w.p = (w.p + IDLE[i] * dt) % w.N; w.render(); } });
+  }
+  requestAnimationFrame(idleLoop);
+}
 
 
 // ---------- Background: diagonal drifting logo rows ----------
@@ -200,12 +208,12 @@ async function spin() {
     await wait(T(700));
     trade = makeTrade();
     if (trade && !(mode === "balanced" && trade.ratio < 0.72 && attempts < 4)) break;
-    if (++attempts >= 7 && !trade) { $("#status").textContent = "No valid trade found, try again."; $("#spin").textContent = "SPIN"; $("#spin").disabled = false; busy = false; return; }
+    if (++attempts >= 7 && !trade) { $("#status").textContent = "No valid trade found, try again."; $("#spin").textContent = "SPIN!"; $("#spin").disabled = false; busy = false; return; }
     $("#status").textContent = trade ? "That pair did not give a balanced trade, spinning again…" : "No rule-compliant trade for that pair, spinning again…";
   }
   $("#status").textContent = "";
   await reveal();
-  $("#spin").textContent = "SPIN AGAIN";
+  $("#spin").textContent = "SPIN AGAIN!";
   $("#spin").disabled = false; busy = false;
 }
 
@@ -296,7 +304,7 @@ async function init() {
   wheelB = new Wheel($("#reelB"), order);
   wheelB.p = (wheelA.p + Math.floor(order.length / 2)) % order.length;
   wheelB.render();
-  buildBackground(); requestAnimationFrame(bgLoop);
+  buildBackground(); requestAnimationFrame(bgLoop); requestAnimationFrame(idleLoop);
   addEventListener("resize", () => { wheelA.measure(); wheelB.measure(); wheelA.render(); wheelB.render(); });
   $("#spin").addEventListener("click", spin);
   $("#again").addEventListener("click", again);
