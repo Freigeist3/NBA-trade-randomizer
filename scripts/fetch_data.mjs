@@ -39,6 +39,9 @@ async function saveImage(url, file) {
   } catch { return false; }
 }
 
+// Teşhis: ham ESPN verisinden örnekler (data/debug.json). Sorun çözülünce silinebilir.
+const debug = { zeroSalary: [], statsError: null, statsKeys: null, statsSample: null, statsParsed: 0 };
+
 const seasonEndYear = () => { const d = new Date(); return d.getUTCMonth() >= 8 ? d.getUTCFullYear() + 1 : d.getUTCFullYear(); };
 
 async function main() {
@@ -57,7 +60,10 @@ async function main() {
     if (athletes[0]?.items) athletes = athletes.flatMap((g) => g.items);
     const players = athletes.map((a) => {
       const cs = a.contracts || [];
-      const cur = a.contract?.salary ?? cs.find((c) => c.season?.year === year)?.salary ?? null;
+      const cur = [a.contract?.salary, cs.find((c) => c.season?.year === year)?.salary, a.contract?.incomingTradeValue].find((v) => v > 0) || 0;
+      if (!cur && debug.zeroSalary.length < 4) {
+        debug.zeroSalary.push({ name: a.displayName, keys: Object.keys(a), contract: a.contract ?? null, contracts: cs.slice(0, 3), year });
+      }
       return {
         id: String(a.id),
         name: a.displayName || a.fullName,
@@ -83,6 +89,7 @@ async function main() {
       const url = `${WEB}/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page=${page}&limit=50&sort=offensive.avgPoints%3Adesc&season=${year}&seasontype=2`;
       const d = await getJson(url, 2);
       const list = d.athletes || [];
+      if (page === 1) { debug.statsKeys = Object.keys(d); debug.statsSample = JSON.stringify(list[0] ?? d).slice(0, 3000); }
       if (!list.length) break;
       for (const it of list) {
         const m = {};
@@ -94,7 +101,9 @@ async function main() {
       }
     }
     console.log("İstatistik bulunan oyuncu:", stats.size);
+    debug.statsParsed = stats.size;
   } catch (e) {
+    debug.statsError = e.message;
     console.warn("İstatistikler alınamadı, maaş/yaş tahmini kullanılacak:", e.message);
   }
 
@@ -141,6 +150,8 @@ async function main() {
   };
   await fs.mkdir(path.join(ROOT, "data"), { recursive: true });
   await fs.writeFile(path.join(ROOT, "data/league.json"), JSON.stringify(out));
+  debug.zeroSalaryCount = teams.reduce((s, t) => s + t.players.filter((p) => !p.salary).length, 0);
+  await fs.writeFile(path.join(ROOT, "data/debug.json"), JSON.stringify(debug, null, 1));
   console.log(`Yazıldı: ${out.teams.length} takım, ${total} oyuncu`);
 }
 
