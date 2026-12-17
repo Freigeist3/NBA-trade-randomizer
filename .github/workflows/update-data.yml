@@ -24,6 +24,8 @@ jobs:
           node-version: 20
       - name: Engine tests
         run: node tests/engine.test.mjs
+      - name: Install image library
+        run: npm install --no-save sharp
       - name: Fetch ESPN data
         run: node scripts/fetch_data.mjs
       - name: Commit changes

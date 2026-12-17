@@ -1,3 +1,4 @@
+@font-face { font-family: "Outfit"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("../fonts/outfit-latin-wght-normal.woff2") format("woff2"); }
 :root {
   --bg: #fbf6ee; --ink: #2a2418; --mute: #8a7f66; --line: #e6dcc9; --card: #fdfaf0; --chip: #f0e7d5; --star: #d48f00; --star-off: #ddd3bf;
   --L: min(31vw, clamp(180px, calc((100svh - 260px) / 2.9), 300px));
@@ -21,8 +22,8 @@ h1 b { font-weight: 700; }
 /* 3D drum: perspective, every logo sits on the cylinder surface */
 .reel { --u: 0; position: relative; width: var(--reel-w); height: calc(var(--L) * (2.9 - 2 * var(--u))); perspective: calc(var(--L) * 4.2); perspective-origin: 50% 50%; }
 .drum { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
-.wl { position: absolute; left: calc(var(--L) / -2); top: calc(var(--L) / -2); width: var(--L); height: var(--L); display: flex; align-items: center; justify-content: center; backface-visibility: hidden; will-change: transform, opacity, filter; pointer-events: none; }
-.wl img { width: 92%; height: 92%; object-fit: contain; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 14px 18px rgba(80, 58, 20, .26)); }
+.wl { position: absolute; left: calc(var(--L) / -2); top: calc(var(--L) / -2); width: var(--L); height: var(--L); display: flex; align-items: center; justify-content: center; backface-visibility: hidden; will-change: transform, opacity; pointer-events: none; }
+.wl img { width: 92%; height: 92%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 
 .status { min-height: 20px; margin: 0; color: var(--mute); font-size: 14px; font-weight: 300; }
 

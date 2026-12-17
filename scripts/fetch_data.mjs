@@ -34,7 +34,15 @@ async function saveImage(url, file) {
     const r = await fetch(url);
     if (!r.ok) return false;
     await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, Buffer.from(await r.arrayBuffer()));
+    let buf = Buffer.from(await r.arrayBuffer());
+    // Keep images small so the site loads fast (logos 256px palette PNG, headshots 220px). Needs `sharp` (installed in the workflow).
+    try {
+      const { default: sharp } = await import("sharp");
+      const isLogo = file.includes(`${path.sep}logos${path.sep}`);
+      const img = sharp(buf).resize(isLogo ? 256 : 220, isLogo ? 256 : 220, { fit: "inside" });
+      buf = await (isLogo ? img.png({ palette: true, colours: 128 }) : img.png({ compressionLevel: 9 })).toBuffer();
+    } catch {}
+    await fs.writeFile(file, buf);
     return true;
   } catch { return false; }
 }

@@ -1,4 +1,4 @@
-import { makeState, generateTrade, starsOf } from "./engine.js?v=5";
+import { makeState, generateTrade, starsOf } from "./engine.js?v=6";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -14,7 +14,7 @@ let teamA = null, teamB = null, trade = null, hasResult = false;
 
 // ---------- Logo wheel ----------
 // Centre logo is big and bright; neighbours get smaller, dimmer and gently tilted, like a drum.
-const STEP = 0.5; // angle between two logos (rad) ≈ 29°
+const STEP = 0.42; // angle between two logos (rad) ≈ 24°
 
 class Wheel {
   constructor(el, teams) {
@@ -30,7 +30,7 @@ class Wheel {
     this.measure();
     this.render();
   }
-  measure() { this.L = this.items[0].offsetWidth || this.el.clientWidth * 0.77; this.R = 2.1 * this.L; }
+  measure() { this.L = this.items[0].offsetWidth || this.el.clientWidth * 0.77; this.R = 2.4 * this.L; }
   render() {
     const N = this.N, R = this.R, k = 1 - 0.38 * this.u;
     this.drum.style.transform = `translateZ(${(-R * k).toFixed(1)}px) scale(${k.toFixed(4)})`;
@@ -38,17 +38,15 @@ class Wheel {
       let d = i - this.p;
       d = ((((d + N / 2) % N) + N) % N) - N / 2;
       const a = Math.abs(d), it = this.items[i];
-      if (a > 1.5) { if (it._h !== true) { it.style.opacity = 0; it._h = true; } continue; }
+      if (a > 1.7) { if (it._h !== true) { it.style.opacity = 0; it._h = true; } continue; }
       it._h = false;
-      const th = d * STEP, c = Math.cos(th);
-      const t = Math.min(1, Math.max(0, (a - 0.7) / 0.8));   // 0 near the centre, 1 at the fade-out distance
-      const edge = 1 - t * t * (3 - 2 * t);                    // smoothstep: neighbours melt away softly
+      const th = d * STEP;
+      const t = Math.min(1, Math.max(0, (a - 0.95) / 0.75));   // 0 up to the first neighbour, 1 at the fade-out distance
+      const edge = 1 - t * t * (3 - 2 * t);                    // smoothstep: logos melt away softly at the ends
       const center = Math.max(0, 1 - a * 1.6);
-      const o = edge * (this.fade + (1 - this.fade) * center);
-      const b = 0.74 + 0.26 * c * c;                           // bright in the middle, a little dimmer outside
-      const s = 1 - 0.1 * Math.min(a, 1.5);                    // extra shrink so neighbours read clearly smaller
+      const o = edge * (1 - 0.14 * Math.min(a, 1)) * (this.fade + (1 - this.fade) * center);
+      const s = 1 - 0.17 * Math.min(a, 1.7);                   // neighbours clearly smaller than the centre
       it.style.opacity = o.toFixed(3);
-      it.style.filter = `brightness(${b.toFixed(3)})`;
       it.style.transform = `rotateX(${(-th).toFixed(4)}rad) translateZ(${R.toFixed(1)}px) scale(${s.toFixed(3)})`;
     }
   }
@@ -286,9 +284,7 @@ async function downloadCard() {
 // ---------- init ----------
 async function init() {
   try {
-    const r = await fetch("data/league.json", { cache: "no-cache" });
-    if (!r.ok) throw new Error(r.status);
-    league = await r.json();
+    league = await (window.__league || fetch("data/league.json").then((r) => r.json()));
     if (!league.teams?.length) throw new Error("empty");
   } catch (e) {
     $("#status").textContent = "No data yet. On GitHub, run Actions → Update data → Run workflow to fetch it.";
