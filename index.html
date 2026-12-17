@@ -5,40 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NBA Trade Randomizer</title>
   <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <main>
+  <div id="app">
     <header>
-      <h1>NBA <span>Trade</span> Randomizer</h1>
-      <p class="sub">İki rastgele takım, bir takas. Her takas cap kurallarına uyar.</p>
+      <h1>NBA <b>Trade</b> Randomizer</h1>
+      <p class="sub">İki rastgele takım, bir takas.</p>
     </header>
 
-    <section class="machine">
-      <div class="reel" id="reelA"><div class="strip"></div><div class="marker"></div></div>
+    <section class="machine" aria-label="Takım seçici">
+      <div class="reel" id="reelA"><div class="ring"></div></div>
       <div class="swap">⇄</div>
-      <div class="reel" id="reelB"><div class="strip"></div><div class="marker"></div></div>
+      <div class="reel" id="reelB"><div class="ring"></div></div>
     </section>
+
+    <p id="status" class="status" aria-live="polite"></p>
+
+    <div class="reveal">
+      <div class="reveal-inner">
+        <section id="result" class="result"></section>
+        <p id="tag" class="tag"></p>
+        <div class="actions">
+          <button id="again" class="ghost">Aynı takımlar, yeni takas</button>
+          <button id="download" class="ghost">Instagram görseli (PNG)</button>
+        </div>
+      </div>
+    </div>
 
     <section class="controls">
       <div class="modes" role="group" aria-label="Mod">
-        <button class="mode active" data-mode="balanced">⚖️ Dengeli</button>
-        <button class="mode" data-mode="crazy">🤪 Crazy</button>
+        <button class="mode active" data-mode="balanced">Dengeli</button>
+        <button class="mode" data-mode="crazy">Crazy</button>
       </div>
       <button id="spin" class="spin">ÇEVİR</button>
     </section>
 
-    <p id="status" class="status"></p>
-
-    <section id="result" class="result hidden"></section>
-
-    <section id="actions" class="actions hidden">
-      <button id="again">🔁 Aynı takımlar, yeni takas</button>
-      <button id="download">⬇️ Instagram görseli (PNG)</button>
-    </section>
-
-    <footer>Veri: ESPN. Değerler maaş, yaş ve istatistikten tahmin edilir; resmi bir derecelendirme değildir.</footer>
-  </main>
+    <footer>Veri: ESPN, Basketball-Reference. Yıldızlar maaş, yaş ve istatistikten tahmin edilir; resmi bir derecelendirme değildir.</footer>
+  </div>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
