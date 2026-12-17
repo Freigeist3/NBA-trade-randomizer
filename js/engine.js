@@ -20,13 +20,14 @@ export const RULES = {
   minSalary: 1_200_000, // altı: two-way / 10 günlük, cap ve takasa dahil edilmez
 };
 
-export const starsOf = (tv) => (tv >= 78 ? 5 : tv >= 62 ? 4 : tv >= 46 ? 3 : tv >= 30 ? 2 : 1);
+export const starsOf = (tv) => (tv >= 75 ? 5 : tv >= 55 ? 4 : tv >= 38 ? 3 : tv >= 22 ? 2 : 1);
 
 const asset = (tv) => Math.pow(Math.max(tv, 0) / 100, 2.2) * 100;
 const W = [1, 0.5, 0.25, 0.15];
 
 export function makeState(team) {
-  const roster = team.players.filter((p) => p.salary >= RULES.minSalary);
+  // Maaşı tahmini olan (ESPN/BBR'de sözleşmesi bulunamayan: çoğunlukla two-way/rookie) oyuncular kadro ve takas dışı.
+  const roster = team.players.filter((p) => p.salary >= RULES.minSalary && !p.salaryEst);
   const payroll = roster.reduce((s, p) => s + p.salary, 0);
   const pool = roster.filter((p) => !p.noTrade);
   return { team, roster, payroll, pool };

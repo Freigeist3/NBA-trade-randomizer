@@ -20,4 +20,4 @@
 - `tests/engine.test.mjs` – motoru örnek verilerle test eder (`node tests/engine.test.mjs`)
 
 ## Bilinen basitleştirmeler
-Pick, nakit ve trade exception yok. Payroll, kadro maaşları toplamıdır (dead money ve cap hold dahil değil). Yeni imzalanan oyuncuların takas yasağı yalnızca ESPN `tradeRestriction` alanı varsa uygulanır. Değerler tahmindir; yanlış görünen oyuncuyu `overrides.json` ile düzelt.
+Maaşı ESPN ve Basketball-Reference'ta bulunamayan oyuncular (çoğunlukla two-way ve yeni draft'lar) takas ve payroll dışı bırakılır. Pick, nakit ve trade exception yok. Payroll, kadro maaşları toplamıdır (dead money ve cap hold dahil değil). Yeni imzalanan oyuncuların takas yasağı yalnızca ESPN `tradeRestriction` alanı varsa uygulanır. Değerler tahmindir; yanlış görünen oyuncuyu `overrides.json` ile düzelt.
