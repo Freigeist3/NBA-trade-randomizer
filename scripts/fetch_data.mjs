@@ -42,6 +42,48 @@ async function saveImage(url, file) {
 // Teşhis: ham ESPN verisinden örnekler (data/debug.json). Sorun çözülünce silinebilir.
 const debug = { zeroSalary: [], statsError: null, statsKeys: null, statsSample: null, statsParsed: 0 };
 
+
+// ---- Basketball-Reference: ESPN'de sözleşmesi olmayan oyuncular için maaş ----
+// Nazik kullanım: günde bir kez, 30 sayfa, istekler arası 4 sn (BBR sınırı dakikada 20 istek).
+const BBR_CODE = { GS: "GSW", NO: "NOP", NY: "NYK", SA: "SAS", UTAH: "UTA", WSH: "WAS", BKN: "BRK", CHA: "CHO", PHX: "PHO" };
+const norm = (n) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’\-]/g, "").replace(/\b(jr|sr|ii|iii|iv)\b/g, "").replace(/\s+/g, " ").trim();
+const decode = (t) => t.replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&");
+
+async function bbrSalaries(teams) {
+  const byTeam = new Map(), all = new Map();
+  debug.bbr = { ok: 0, failed: [], header: null };
+  for (const t of teams) {
+    const code = BBR_CODE[t.abbr] || t.abbr;
+    try {
+      const r = await fetch(`https://www.basketball-reference.com/contracts/${code}.html`, { headers: { "user-agent": "Mozilla/5.0 (compatible; nba-trade-randomizer; daily)" } });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const html = await r.text();
+      const hm = html.match(/<th[^>]*data-stat="y1"[^>]*>([^<]*)</);
+      if (hm && !debug.bbr.header) debug.bbr.header = hm[1];
+      const rows = html.split(/<tr[ >]/).slice(1);
+      const map = new Map();
+      for (const row of rows) {
+        const nm = row.match(/data-stat="player"[^>]*>(?:<a[^>]*>)?([^<]+)</);
+        const sal = row.match(/data-stat="y1"[^>]*>\$?([\d,]+)</);
+        if (!nm || !sal) continue;
+        const v = parseInt(sal[1].replace(/,/g, ""), 10);
+        if (v > 0) { map.set(norm(decode(nm[1])), v); all.set(norm(decode(nm[1])), v); }
+      }
+      byTeam.set(t.abbr, map); debug.bbr.ok++;
+    } catch (e) { debug.bbr.failed.push(`${t.abbr}: ${e.message}`); }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  let filled = 0, missing = [];
+  for (const t of teams) for (const p of t.players) {
+    if (!p.salaryEst) continue;
+    const key = norm(p.name);
+    const v = byTeam.get(t.abbr)?.get(key) ?? all.get(key);
+    if (v) { p.salary = v; p.salaryEst = false; filled++; } else if (missing.length < 15) missing.push(p.name);
+  }
+  debug.bbr.filled = filled; debug.bbr.stillMissing = missing;
+  console.log(`BBR maaş tamamlandı: ${filled}`);
+}
+
 const seasonEndYear = () => { const d = new Date(); return d.getUTCMonth() >= 8 ? d.getUTCFullYear() + 1 : d.getUTCFullYear(); };
 
 async function main() {
@@ -90,6 +132,8 @@ async function main() {
   });
   teams.sort((a, b) => a.name.localeCompare(b.name));
 
+  try { await bbrSalaries(teams); } catch (e) { debug.bbrError = e.message; console.warn('BBR maaşları alınamadı:', e.message); }
+
   // 3) İstatistikler (başarısız olursa maaş/yaş tahminiyle devam)
   const stats = new Map();
   try {
@@ -103,9 +147,10 @@ async function main() {
         debug.statsItemCategories = JSON.stringify(list[0]?.categories ?? null).slice(0, 2500);
       }
       if (!list.length) break;
+      const defs = Object.fromEntries((d.categories || []).map((c) => [c.name, c.names || []]));
       for (const it of list) {
         const m = {};
-        for (const cat of it.categories || []) (cat.names || []).forEach((n, i) => (m[n] = cat.values?.[i]));
+        for (const cat of it.categories || []) (defs[cat.name] || cat.names || []).forEach((n, i) => (m[n] = cat.values?.[i]));
         stats.set(String(it.athlete?.id), {
           gp: +m.gamesPlayed || 0, mpg: +m.avgMinutes || 0, pts: +m.avgPoints || 0,
           reb: +m.avgRebounds || 0, ast: +m.avgAssists || 0, stl: +m.avgSteals || 0, blk: +m.avgBlocks || 0,
@@ -139,20 +184,6 @@ async function main() {
     throw new Error(`Veri şüpheli: ${teams.length} takım, ${total} oyuncu, ${withSalary} maaşlı. Yazılmadı.`);
   }
 
-
-  // Teşhis: alternatif maaş kaynakları erişilebilir mi? (sadece durum kodu ve küçük bir parça kaydedilir)
-  debug.probe = {};
-  for (const [k, u] of Object.entries({
-    hoopshype: "https://hoopshype.com/salaries/players/",
-    spotrac: "https://www.spotrac.com/nba/rankings/player/_/year/2026/sort/cash_total",
-    bbref: "https://www.basketball-reference.com/contracts/LAL.html",
-  })) {
-    try {
-      const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0 (compatible; nba-trade-randomizer)" } });
-      const t = await r.text();
-      debug.probe[k] = { status: r.status, len: t.length, hasReaves: /Reaves/.test(t), head: t.slice(0, 200).replace(/\s+/g, " ") };
-    } catch (e) { debug.probe[k] = { error: e.message }; }
-  }
 
   // 6) Görseller
   const jobs = [];
