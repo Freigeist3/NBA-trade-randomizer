@@ -1,4 +1,4 @@
-import { makeState, generateTrade, starsOf } from "./engine.js?v=8";
+import { makeState, generateTrade, starsOf } from "./engine.js?v=9";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -8,6 +8,23 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const T = (ms) => (reduce ? 400 : ms);
+
+
+// Cubic-bezier easing (same maths as CSS), so JS-driven and CSS-driven motion share one curve.
+function bez(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const X = (s) => ((ax * s + bx) * s + cx) * s, Y = (s) => ((ay * s + by) * s + cy) * s, dX = (s) => (3 * ax * s + 2 * bx) * s + cx;
+  return (x) => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let s = x;
+    for (let i = 0; i < 8; i++) { const e = X(s) - x; if (Math.abs(e) < 1e-5) break; const d = dX(s); if (Math.abs(d) < 1e-6) break; s -= e / d; }
+    if (Math.abs(X(s) - x) > 1e-4) { let lo = 0, hi = 1; s = x; for (let i = 0; i < 30; i++) { if (X(s) < x) lo = s; else hi = s; s = (lo + hi) / 2; } }
+    return Y(s);
+  };
+}
+const calm = bez(0.45, 0.05, 0.2, 1);      // must match --calm in the CSS
+const spinEase = bez(0.22, 0, 0.12, 1);    // wheel: gentle start, quick middle, long visible slow-down
+const REVEAL = 1800;                        // must match the reveal transition in the CSS
 
 let league = null, busy = false;
 const mode = "balanced"; // Crazy mode is parked: the engine still supports it, the UI does not offer it.
@@ -57,7 +74,7 @@ class Wheel {
       this.spinning = true;
       const step = (now) => {
         const t = Math.min(1, (now - t0) / ms);
-        const e = 1 - Math.pow(1 - t, 2.7); // long, visible slow-down
+        const e = spinEase(t);
         this.p = start + dist * e;
         this.render();
         if (t < 1) requestAnimationFrame(step);
@@ -72,7 +89,7 @@ class Wheel {
       const from = this.u, t0 = performance.now();
       const step = (now) => {
         const t = Math.min(1, (now - t0) / ms);
-        const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const e = calm(t);
         this.u = from + (to - from) * e;
         this.fade = 1 - Math.min(1, this.u * 1.7);
         this.el.style.setProperty("--u", this.u.toFixed(4));
@@ -165,8 +182,8 @@ const makeTrade = () => generateTrade(makeState(teamA), makeState(teamB), mode);
 async function collapse() {
   if (!hasResult) return;
   app.classList.remove("done", "revealed");
-  wheelA.setCompact(0, T(1400)); wheelB.setCompact(0, T(1400));
-  await wait(T(1400));
+  wheelA.setCompact(0, T(REVEAL)); wheelB.setCompact(0, T(REVEAL));
+  await wait(T(REVEAL));
   $("#result").innerHTML = ""; $("#tag").innerHTML = "";
   hasResult = false;
 }
@@ -175,8 +192,8 @@ async function reveal() {
   renderResult();
   hasResult = true;
   app.classList.add("done");
-  wheelA.setCompact(1, T(1400)); wheelB.setCompact(1, T(1400));
-  setTimeout(() => app.classList.add("revealed"), T(1500));
+  wheelA.setCompact(1, T(REVEAL)); wheelB.setCompact(1, T(REVEAL));
+  setTimeout(() => app.classList.add("revealed"), T(REVEAL + 100));
 }
 
 async function spin() {
