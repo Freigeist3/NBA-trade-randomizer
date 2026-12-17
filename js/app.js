@@ -25,7 +25,7 @@ const oOf = (a) => Math.max(0, 1 - 0.4 * Math.pow(a, 1.1));
 class Wheel {
   constructor(el, teams) {
     this.el = el; this.teams = teams; this.N = teams.length;
-    this.p = Math.random() * this.N; this.fade = 1; this.spinning = false;
+    this.p = Math.floor(Math.random() * this.N); this.fade = 1; this.u = 0; this.spinning = false;
     this.items = teams.map((t) => {
       const d = document.createElement("div");
       d.className = "wl";
@@ -36,9 +36,9 @@ class Wheel {
     this.measure();
     this.render();
   }
-  measure() { this.L = this.el.clientWidth * 0.74; }
+  measure() { this.L = this.items[0].offsetWidth || this.el.clientWidth * 0.8; }
   render() {
-    const N = this.N, L = this.L;
+    const N = this.N, L = this.L, k = 1 - 0.38 * this.u;
     for (let i = 0; i < N; i++) {
       let d = i - this.p;
       d = ((((d + N / 2) % N) + N) % N) - N / 2;
@@ -48,7 +48,7 @@ class Wheel {
       const center = Math.max(0, 1 - a * 1.6);
       const o = oOf(a) * (this.fade + (1 - this.fade) * center);
       it.style.opacity = o.toFixed(3);
-      it.style.transform = `translate(-50%,-50%) translateY(${(yOf(d) * L).toFixed(1)}px) scale(${sOf(a).toFixed(3)})`;
+      it.style.transform = `translate(-50%,-50%) translateY(${(yOf(d) * L * k).toFixed(1)}px) scale(${(sOf(a) * k).toFixed(3)})`;
       it.style.zIndex = String(Math.round(100 - a * 20));
     }
   }
@@ -70,12 +70,17 @@ class Wheel {
       requestAnimationFrame(step);
     });
   }
-  fadeOthers(to, ms) {
+  // 0: açık çark, 1: küçülmüş ve yukarı toplanmış tek logo
+  setCompact(to, ms) {
     return new Promise((res) => {
-      const from = this.fade, t0 = performance.now();
+      const from = this.u, t0 = performance.now();
       const step = (now) => {
-        const t = Math.min(1, (now - t0) / ms), e = t * t * (3 - 2 * t);
-        this.fade = from + (to - from) * e; this.render();
+        const t = Math.min(1, (now - t0) / ms);
+        const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        this.u = from + (to - from) * e;
+        this.fade = 1 - Math.min(1, this.u * 1.7);
+        this.el.style.setProperty("--u", this.u.toFixed(4));
+        this.render();
         if (t < 1) requestAnimationFrame(step); else res();
       };
       requestAnimationFrame(step);
@@ -84,14 +89,6 @@ class Wheel {
 }
 
 let wheelA, wheelB, order = [];
-
-// boştayken çok yavaş süzülsün
-let last = performance.now();
-function idleLoop(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (!reduce) for (const w of [wheelA, wheelB]) if (w && !busy && !hasResult && !w.spinning && w.fade === 1) { w.p = (w.p + dt * 0.12) % w.N; w.render(); }
-  requestAnimationFrame(idleLoop);
-}
 
 // ---------- Takas ekranı ----------
 function phHtml(p) {
@@ -125,7 +122,7 @@ const makeTrade = () => generateTrade(makeState(teamA), makeState(teamB), mode);
 async function collapse() {
   if (!hasResult) return;
   app.classList.remove("done", "revealed");
-  wheelA.fadeOthers(1, 900); wheelB.fadeOthers(1, 900);
+  wheelA.setCompact(0, T(1400)); wheelB.setCompact(0, T(1400));
   await wait(T(1400));
   $("#result").innerHTML = ""; $("#tag").innerHTML = "";
   hasResult = false;
@@ -135,7 +132,7 @@ async function reveal() {
   renderResult();
   hasResult = true;
   app.classList.add("done");
-  wheelA.fadeOthers(0, 1100); wheelB.fadeOthers(0, 1100);
+  wheelA.setCompact(1, T(1400)); wheelB.setCompact(1, T(1400));
   setTimeout(() => app.classList.add("revealed"), T(1500));
 }
 
@@ -259,10 +256,9 @@ async function init() {
   order = [...league.teams].sort(() => Math.random() - 0.5);
   wheelA = new Wheel($("#reelA"), order);
   wheelB = new Wheel($("#reelB"), order);
-  wheelB.p = (wheelA.p + order.length / 2) % order.length;
+  wheelB.p = (wheelA.p + Math.floor(order.length / 2)) % order.length;
   wheelB.render();
   addEventListener("resize", () => { wheelA.measure(); wheelB.measure(); wheelA.render(); wheelB.render(); });
-  requestAnimationFrame(idleLoop);
   $("#spin").addEventListener("click", spin);
   $("#again").addEventListener("click", again);
   $("#download").addEventListener("click", downloadCard);
