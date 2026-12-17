@@ -3,7 +3,7 @@
 Picks two random NBA teams (with a spinning logo wheel), generates a trade between them and gives you a 1080x1350 PNG card for Instagram.
 
 - **Balanced mode:** both sides get similar value, a 5-star player never goes for a 1-star player.
-- **Crazy mode:** value balance is loosened, cap rules are not.
+- Crazy mode (value balance loosened, cap rules kept) still exists in `js/engine.js` but is hidden from the UI for now.
 - Every trade is valid for both teams: cap, aprons, salary matching and roster limits (2026-27 numbers, see `RULES` in `js/engine.js`).
 
 ## Setup

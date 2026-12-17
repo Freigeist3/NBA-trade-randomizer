@@ -1,4 +1,4 @@
-import { makeState, generateTrade, starsOf } from "./engine.js?v=7";
+import { makeState, generateTrade, starsOf } from "./engine.js?v=8";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -9,7 +9,8 @@ const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const T = (ms) => (reduce ? 400 : ms);
 
-let league = null, mode = "balanced", busy = false;
+let league = null, busy = false;
+const mode = "balanced"; // Crazy mode is parked: the engine still supports it, the UI does not offer it.
 let teamA = null, teamB = null, trade = null, hasResult = false;
 
 // ---------- Logo wheel ----------
@@ -56,7 +57,7 @@ class Wheel {
       this.spinning = true;
       const step = (now) => {
         const t = Math.min(1, (now - t0) / ms);
-        const e = 1 - Math.pow(1 - t, 3.4); // soft slow-down
+        const e = 1 - Math.pow(1 - t, 2.7); // long, visible slow-down
         this.p = start + dist * e;
         this.render();
         if (t < 1) requestAnimationFrame(step);
@@ -86,7 +87,7 @@ class Wheel {
 let wheelA, wheelB, order = [];
 
 // Very slow idle rotation while nothing is happening (before the first spin and after a result is cleared).
-const IDLE = [0.16, 0.13]; // logos per second
+const IDLE = [0.08, 0.065]; // logos per second
 let idleLast = performance.now();
 function idleLoop(now) {
   const dt = Math.min(0.1, (now - idleLast) / 1000); idleLast = now;
@@ -150,10 +151,7 @@ function col(side, team, list) {
   </div>`;
 }
 function tagText(t) {
-  if (t.mode === "balanced") return `<b>Balanced trade</b> · value balance ${Math.round(t.ratio * 100)}%`;
-  if (t.ratio < 0.35) return `<b>Crazy trade</b> · one side wins big`;
-  if (t.ratio < 0.65) return `<b>Crazy trade</b> · debatable`;
-  return `<b>Crazy mode</b>, but it still came out balanced`;
+  return `<b>Balanced trade</b> · value balance ${Math.round(t.ratio * 100)}%`;
 }
 function renderResult() {
   $("#result").innerHTML = col("left", teamA, trade.aSends) + col("right", teamB, trade.bSends);
@@ -194,14 +192,14 @@ async function spin() {
       $("#status").textContent = "Picking the first team…";
       idxA = rnd(order.length);
       bg.target = FAST; setGlow("a", null); setGlow("b", null);
-      await wheelA.spinTo(idxA, T(3400));
+      await wheelA.spinTo(idxA, T(4300));
       bg.target = 30; setGlow("a", order[idxA]);
       await wait(T(500));
     }
     do { idxB = rnd(order.length); } while (idxB === idxA);
     $("#status").textContent = "Picking the second team…";
     bg.target = FAST; setGlow("b", null);
-    await wheelB.spinTo(idxB, T(3800));
+    await wheelB.spinTo(idxB, T(4800));
     bg.target = BASE; setGlow("b", order[idxB]);
     teamA = order[idxA]; teamB = order[idxB];
     $("#status").textContent = "Building the trade…";
@@ -250,7 +248,7 @@ async function downloadCard() {
   g.font = `700 50px ${FONT}`; g.fillText("TRADE RANDOMIZER", x0 + w1, 100);
   g.textAlign = "center";
   g.fillStyle = MUTE; g.font = `300 28px ${FONT}`;
-  g.fillText(trade.mode === "balanced" ? "Balanced trade" : "Crazy trade", W / 2, 148);
+  g.fillText("Balanced trade", W / 2, 148);
 
   const [la, lb] = await Promise.all([loadImg(teamA.logo), loadImg(teamB.logo)]);
   for (const [im, cx] of [[la, 270], [lb, W - 270]]) {
@@ -309,9 +307,6 @@ async function init() {
   $("#spin").addEventListener("click", spin);
   $("#again").addEventListener("click", again);
   $("#download").addEventListener("click", downloadCard);
-  document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => {
-    mode = b.dataset.mode;
-    document.querySelectorAll(".mode").forEach((x) => x.classList.toggle("active", x === b));
-  }));
+
 }
 init();
