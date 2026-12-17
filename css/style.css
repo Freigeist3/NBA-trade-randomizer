@@ -1,13 +1,13 @@
 :root {
-  --bg: #e6ecf0; --ink: #1c2126; --mute: #75828c; --line: #cfd9e0; --card: #fbfcfd; --chip: #d9e2e8; --star: #e0a100; --star-off: #c8d2d9;
-  --L: min(40vw, clamp(180px, calc((100svh - 260px) / 2.7), 300px));
+  --bg: #f1e8cc; --ink: #2a2418; --mute: #8a7f66; --line: #ddd1b0; --card: #fdfaf0; --chip: #e8dfc3; --star: #d48f00; --star-off: #d8cdb0;
+  --L: min(31vw, clamp(180px, calc((100svh - 260px) / 2.9), 300px));
   --reel-w: calc(var(--L) * 1.3);
   --calm: cubic-bezier(.45, .05, .2, 1);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 html { background: var(--bg); }
-body { background: radial-gradient(1100px 700px at 50% 30%, #f4f7f9 0%, var(--bg) 62%, #dce4ea 100%); background-attachment: fixed; color: var(--ink); font-family: "Outfit", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+body { background: radial-gradient(1100px 700px at 50% 30%, #faf5e4 0%, var(--bg) 62%, #e7dbb6 100%); background-attachment: fixed; color: var(--ink); font-family: "Outfit", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
 
 #app { position: relative; z-index: 1; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px 16px; text-align: center; }
 header { margin-bottom: 4px; }
@@ -15,19 +15,18 @@ h1 { margin: 0; font-size: clamp(24px, 4.6vw, 34px); font-weight: 300; letter-sp
 h1 b { font-weight: 700; }
 .sub { margin: 4px 0 0; color: var(--mute); font-size: 15px; font-weight: 300; }
 
-/* ---- çark ---- */
+/* ---- wheel ---- */
 .machine { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 4vw, 56px); }
 .swap { font-size: 28px; color: var(--mute); font-weight: 300; }
-/* 3D tambur: perspektif + her logo silindir yüzeyinde */
-.reel { --u: 0; position: relative; width: var(--reel-w); height: calc(var(--L) * (2.7 - 1.8 * var(--u))); perspective: calc(var(--L) * 4.2); perspective-origin: 50% 50%; clip-path: inset(0 -90px 0 -90px); }
-.done .reel { clip-path: inset(-80px -80px); }
+/* 3D drum: perspective, every logo sits on the cylinder surface */
+.reel { --u: 0; position: relative; width: var(--reel-w); height: calc(var(--L) * (2.9 - 2 * var(--u))); perspective: calc(var(--L) * 4.2); perspective-origin: 50% 50%; }
 .drum { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
 .wl { position: absolute; left: calc(var(--L) / -2); top: calc(var(--L) / -2); width: var(--L); height: var(--L); display: flex; align-items: center; justify-content: center; backface-visibility: hidden; will-change: transform, opacity, filter; pointer-events: none; }
-.wl img { width: 92%; height: 92%; object-fit: contain; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 14px 18px rgba(30, 50, 70, .28)); }
+.wl img { width: 92%; height: 92%; object-fit: contain; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 14px 18px rgba(80, 58, 20, .26)); }
 
 .status { min-height: 20px; margin: 0; color: var(--mute); font-size: 14px; font-weight: 300; }
 
-/* ---- sonuç (sakin açılma) ---- */
+/* ---- result (calm reveal) ---- */
 .reveal { display: grid; grid-template-rows: 0fr; width: 100%; transition: grid-template-rows 1.4s var(--calm); }
 .done .reveal { grid-template-rows: 1fr; }
 .reveal-inner { min-height: 0; overflow: hidden; }
@@ -53,13 +52,13 @@ h1 b { font-weight: 700; }
 .actions { margin-top: 14px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; opacity: 0; animation: fade 1.2s ease 2.4s both; }
 @keyframes fade { to { opacity: 1; } }
 .ghost { font: inherit; font-size: 14px; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 9px 18px; cursor: pointer; transition: background .3s, border-color .3s; }
-.ghost:hover { background: var(--chip); border-color: #b9c7d1; }
+.ghost:hover { background: var(--chip); border-color: #cdbf93; }
 
-/* ---- kontroller ---- */
+/* ---- controls ---- */
 .controls { margin-top: 6px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .modes { display: inline-flex; background: var(--chip); border-radius: 999px; padding: 4px; }
 .mode { font: inherit; font-size: 14px; border: 0; background: transparent; color: var(--mute); padding: 8px 20px; border-radius: 999px; cursor: pointer; transition: background .4s, color .4s, box-shadow .4s; }
-.mode.active { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(40, 62, 82, .14); }
+.mode.active { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(90, 66, 20, .16); }
 .spin { font: inherit; font-weight: 600; font-size: 15px; letter-spacing: .18em; background: var(--ink); color: var(--bg); border: 0; border-radius: 999px; padding: 15px 52px; cursor: pointer; transition: transform .4s var(--calm), opacity .4s; }
 .spin:hover:not(:disabled) { transform: translateY(-2px); }
 .spin:disabled { opacity: .45; cursor: default; }
@@ -78,13 +77,13 @@ footer { margin-top: 10px; max-width: 520px; color: var(--mute); font-size: 12px
   .reveal { transition-duration: .01s; }
 }
 
-/* ---- arka plan: çapraz akan logolar + takım rengi ışığı ---- */
+/* ---- background: diagonal drifting logos + team colour glow ---- */
 .bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.diag { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(-20deg); opacity: .085; filter: grayscale(1); }
+.diag { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(-20deg); opacity: .09; filter: grayscale(1) sepia(.35); }
 .drow { position: absolute; left: 0; display: flex; gap: 96px; width: max-content; will-change: transform; }
 .drow img { width: 78px; height: 78px; object-fit: contain; flex: none; }
 .glow { position: absolute; top: 4%; width: 78vmax; height: 78vmax; border-radius: 50%; opacity: 0; transition: opacity 1.8s ease; background: radial-gradient(circle, var(--c, transparent) 0%, transparent 62%); filter: blur(30px); }
 .glow.a { left: -34vmax; }
 .glow.b { right: -34vmax; }
-.glow.on { opacity: .30; }
+.glow.on { opacity: .2; }
 @media (prefers-reduced-motion: reduce) { .glow { transition-duration: .01s; } }

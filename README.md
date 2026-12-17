@@ -1,23 +1,23 @@
 # NBA Trade Randomizer
 
-İki rastgele NBA takımı seçer (slot makinesi animasyonuyla), aralarında bir takas üretir ve Instagram için 1080x1350 PNG kart verir.
+Picks two random NBA teams (with a spinning logo wheel), generates a trade between them and gives you a 1080x1350 PNG card for Instagram.
 
-- **Dengeli mod:** iki tarafın değeri birbirine yakın, 5 yıldızlı oyuncu 1 yıldızlıya gitmez.
-- **Crazy mod:** değer dengesi gevşer, ama cap kuralları gevşemez.
-- Her takas iki takım için de cap, apron, maaş eşleştirme ve kadro limitine uyar (2026-27 rakamları, `js/engine.js` içinde `RULES`).
+- **Balanced mode:** both sides get similar value, a 5-star player never goes for a 1-star player.
+- **Crazy mode:** value balance is loosened, cap rules are not.
+- Every trade is valid for both teams: cap, aprons, salary matching and roster limits (2026-27 numbers, see `RULES` in `js/engine.js`).
 
-## Kurulum
+## Setup
 1. Settings → Pages → Source: `Deploy from a branch`, Branch: `main` / `(root)`.
-2. Actions → **Update data** → Run workflow (ilk veriyi çeker, sonra her gün kendi güncellenir).
-3. Site: `https://<kullanıcı-adı>.github.io/<repo-adı>/`
+2. Actions → **Update data** → Run workflow (fetches the first data set, then refreshes itself daily).
+3. Site: `https://<username>.github.io/<repo-name>/`
 
-## Yapı
-- `index.html`, `css/`, `js/app.js` – site
-- `js/engine.js` – kural denetimi ve takas üretici
-- `js/value.js` – oyuncu değeri formülü (istatistik %65 + maaş %35; istatistik yoksa maaş)
-- `scripts/fetch_data.mjs` – ESPN'den veri çeker, `data/league.json` ve `assets/` üretir
-- `overrides.json` – oyuncu değerini elle düzeltme
-- `tests/engine.test.mjs` – motoru örnek verilerle test eder (`node tests/engine.test.mjs`)
+## Structure
+- `index.html`, `css/`, `js/app.js` – the site
+- `js/engine.js` – rule checks and trade generator
+- `js/value.js` – player value formula (65% stats + 35% salary; salary only when stats are missing)
+- `scripts/fetch_data.mjs` – pulls data from ESPN, writes `data/league.json` and `assets/`
+- `overrides.json` – manual player value corrections
+- `tests/engine.test.mjs` – tests the engine on sample data (`node tests/engine.test.mjs`)
 
-## Bilinen basitleştirmeler
-Maaşı ESPN ve Basketball-Reference'ta bulunamayan oyuncular (çoğunlukla two-way ve yeni draft'lar) takas ve payroll dışı bırakılır. Pick, nakit ve trade exception yok. Payroll, kadro maaşları toplamıdır (dead money ve cap hold dahil değil). Yeni imzalanan oyuncuların takas yasağı yalnızca ESPN `tradeRestriction` alanı varsa uygulanır. Değerler tahmindir; yanlış görünen oyuncuyu `overrides.json` ile düzelt.
+## Known simplifications
+Players whose salary cannot be found on ESPN or Basketball-Reference (mostly two-way players and new draftees) are left out of trades and payroll. No picks, cash or trade exceptions. Payroll is the sum of roster salaries (no dead money or cap holds). Trade restrictions on newly signed players only apply when ESPN provides a `tradeRestriction` field. Values are estimates; fix a player that looks wrong with `overrides.json`.
