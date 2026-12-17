@@ -1,7 +1,7 @@
 :root {
   --bg: #e6ecf0; --ink: #1c2126; --mute: #75828c; --line: #cfd9e0; --card: #fbfcfd; --chip: #d9e2e8; --star: #e0a100; --star-off: #c8d2d9;
-  --L: min(34vw, clamp(170px, calc((100svh - 290px) / 2.4), 260px));
-  --reel-w: calc(var(--L) * 1.15);
+  --L: min(40vw, clamp(180px, calc((100svh - 260px) / 2.7), 300px));
+  --reel-w: calc(var(--L) * 1.3);
   --calm: cubic-bezier(.45, .05, .2, 1);
 }
 * { box-sizing: border-box; }
@@ -18,11 +18,12 @@ h1 b { font-weight: 700; }
 /* ---- çark ---- */
 .machine { display: flex; align-items: center; justify-content: center; gap: clamp(8px, 4vw, 56px); }
 .swap { font-size: 28px; color: var(--mute); font-weight: 300; }
-.reel { --u: 0; position: relative; width: var(--reel-w); height: calc(var(--L) * (2.4 - 1.5 * var(--u))); clip-path: inset(0 -70px 0 -70px); }
+/* 3D tambur: perspektif + her logo silindir yüzeyinde */
+.reel { --u: 0; position: relative; width: var(--reel-w); height: calc(var(--L) * (2.7 - 1.8 * var(--u))); perspective: calc(var(--L) * 4.2); perspective-origin: 50% 50%; clip-path: inset(0 -90px 0 -90px); }
 .done .reel { clip-path: inset(-80px -80px); }
-.ring { position: absolute; left: 50%; top: 50%; width: calc(var(--L) * 1.14 * (1 - .38 * var(--u))); height: calc(var(--L) * 1.14 * (1 - .38 * var(--u))); transform: translate(-50%, -50%); border-radius: 50%; background: #fff; box-shadow: 0 14px 44px rgba(40, 62, 82, .16), 0 2px 6px rgba(40, 62, 82, .08); }
-.wl { position: absolute; left: 50%; top: 50%; width: var(--L); height: var(--L); display: flex; align-items: center; justify-content: center; will-change: transform, opacity; pointer-events: none; }
-.wl img { width: 78%; height: 78%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.drum { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.wl { position: absolute; left: calc(var(--L) / -2); top: calc(var(--L) / -2); width: var(--L); height: var(--L); display: flex; align-items: center; justify-content: center; backface-visibility: hidden; will-change: transform, opacity, filter; pointer-events: none; }
+.wl img { width: 92%; height: 92%; object-fit: contain; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 14px 18px rgba(30, 50, 70, .28)); }
 
 .status { min-height: 20px; margin: 0; color: var(--mute); font-size: 14px; font-weight: 300; }
 

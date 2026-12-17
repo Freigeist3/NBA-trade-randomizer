@@ -1,4 +1,4 @@
-import { makeState, generateTrade, starsOf } from "./engine.js";
+import { makeState, generateTrade, starsOf } from "./engine.js?v=3";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -14,42 +14,39 @@ let teamA = null, teamB = null, trade = null, hasResult = false;
 
 // ---------- Logo çarkı ----------
 // Ortadaki logo büyük; yukarı/aşağı doğru küçülüp soluyor, çember üzerinde dönüyormuş gibi.
-const yOf = (d) => {
-  const a = Math.abs(d);
-  const y = 0.92 * Math.min(a, 1) + 0.6 * Math.max(0, Math.min(a, 2) - 1) + 0.42 * Math.max(0, a - 2);
-  return Math.sign(d) * y;
-};
-const sOf = (a) => 1 / (1 + 0.62 * Math.pow(a, 1.3));
-const oOf = (a) => Math.max(0, 1 - 0.4 * Math.pow(a, 1.1));
+const STEP = 0.62; // iki logo arası açı (rad) ≈ 35°
 
 class Wheel {
   constructor(el, teams) {
-    this.el = el; this.teams = teams; this.N = teams.length;
+    this.el = el; this.teams = teams; this.N = teams.length; this.drum = el.querySelector('.drum');
     this.p = Math.floor(Math.random() * this.N); this.fade = 1; this.u = 0; this.spinning = false;
     this.items = teams.map((t) => {
       const d = document.createElement("div");
       d.className = "wl";
       d.innerHTML = `<img src="${t.logo}" alt="${t.abbr}" draggable="false">`;
-      el.appendChild(d);
+      this.drum.appendChild(d);
       return d;
     });
     this.measure();
     this.render();
   }
-  measure() { this.L = this.items[0].offsetWidth || this.el.clientWidth * 0.8; }
+  measure() { this.L = this.items[0].offsetWidth || this.el.clientWidth * 0.77; this.R = 1.7 * this.L; }
   render() {
-    const N = this.N, L = this.L, k = 1 - 0.38 * this.u;
+    const N = this.N, R = this.R, k = 1 - 0.38 * this.u;
+    this.drum.style.transform = `translateZ(${(-R * k).toFixed(1)}px) scale(${k.toFixed(4)})`;
     for (let i = 0; i < N; i++) {
       let d = i - this.p;
       d = ((((d + N / 2) % N) + N) % N) - N / 2;
       const a = Math.abs(d), it = this.items[i];
-      if (a > 2.5) { if (it._h !== true) { it.style.opacity = 0; it._h = true; } continue; }
+      if (a > 2.2) { if (it._h !== true) { it.style.opacity = 0; it._h = true; } continue; }
       it._h = false;
+      const th = d * STEP, c = Math.max(0, Math.cos(th));
       const center = Math.max(0, 1 - a * 1.6);
-      const o = oOf(a) * (this.fade + (1 - this.fade) * center);
+      const o = Math.pow(c, 1.6) * (this.fade + (1 - this.fade) * center);
+      const b = 0.55 + 0.45 * c * c;          // ortada parlak, uçlara doğru sönük
       it.style.opacity = o.toFixed(3);
-      it.style.transform = `translate(-50%,-50%) translateY(${(yOf(d) * L * k).toFixed(1)}px) scale(${(sOf(a) * k).toFixed(3)})`;
-      it.style.zIndex = String(Math.round(100 - a * 20));
+      it.style.filter = `brightness(${b.toFixed(3)})`;
+      it.style.transform = `rotateX(${(-th).toFixed(4)}rad) translateZ(${R.toFixed(1)}px)`;
     }
   }
   spinTo(idx, ms) {
@@ -248,16 +245,14 @@ async function downloadCard() {
 
   const [la, lb] = await Promise.all([loadImg(teamA.logo), loadImg(teamB.logo)]);
   for (const [im, cx] of [[la, 270], [lb, W - 270]]) {
-    g.save(); g.shadowColor = "rgba(40,62,82,.2)"; g.shadowBlur = 40; g.shadowOffsetY = 12;
-    g.fillStyle = "#fff"; g.beginPath(); g.arc(cx, 330, 138, 0, Math.PI * 2); g.fill(); g.restore();
-    if (im) g.drawImage(im, cx - 100, 230, 200, 200);
+    if (im) { g.save(); g.shadowColor = "rgba(30,50,70,.3)"; g.shadowBlur = 36; g.shadowOffsetY = 16; g.drawImage(im, cx - 150, 190, 300, 300); g.restore(); }
   }
   g.fillStyle = MUTE; g.font = `300 70px ${FONT}`; g.fillText("⇄", W / 2, 350);
   g.fillStyle = INK; g.font = `600 32px ${FONT}`;
-  g.fillText(teamA.name, 270, 520); g.fillText(teamB.name, W - 270, 520);
+  g.fillText(teamA.name, 270, 540); g.fillText(teamB.name, W - 270, 540);
 
   async function side(list, cx) {
-    let y = 570;
+    let y = 585;
     for (const p of list) {
       const im = await loadImg(p.headshot);
       const R = 50;
@@ -269,7 +264,7 @@ async function downloadCard() {
       const n = starsOf(p.tv);
       g.fillStyle = "#e0a100"; g.font = `26px ${FONT}`; g.fillText("★".repeat(n), cx - 0, y + 2 * R + 70);
       g.fillStyle = MUTE; g.font = `300 24px ${FONT}`; g.fillText(money(p.salary), cx, y + 2 * R + 98);
-      y += 232;
+      y += 226;
     }
   }
   await side(trade.aSends, 270); await side(trade.bSends, W - 270);
