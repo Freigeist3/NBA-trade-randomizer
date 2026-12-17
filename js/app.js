@@ -1,4 +1,4 @@
-import { makeState, generateTrade, starsOf } from "./engine.js?v=4";
+import { makeState, generateTrade, starsOf } from "./engine.js?v=5";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -234,7 +234,7 @@ async function downloadCard() {
   const W = 1080, H = 1350, INK = "#2a2418", MUTE = "#8a7f66";
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d");
-  const bgc = g.createRadialGradient(W / 2, 420, 60, W / 2, 420, 1000); bgc.addColorStop(0, "#faf5e4"); bgc.addColorStop(1, "#e9deba"); g.fillStyle = bgc; g.fillRect(0, 0, W, H);
+  const bgc = g.createRadialGradient(W / 2, 420, 60, W / 2, 420, 1000); bgc.addColorStop(0, "#fffdf9"); bgc.addColorStop(1, "#f2e9d8"); g.fillStyle = bgc; g.fillRect(0, 0, W, H);
   g.textAlign = "center"; g.fillStyle = INK;
   g.textAlign = "left";
   g.font = `300 50px ${FONT}`; const w1 = g.measureText("NBA ").width;
@@ -260,7 +260,7 @@ async function downloadCard() {
       const im = await loadImg(p.headshot);
       const R = 50;
       g.save(); g.beginPath(); g.arc(cx, y + R, R, 0, Math.PI * 2); g.clip();
-      g.fillStyle = "#e8dfc3"; g.fillRect(cx - R, y, 2 * R, 2 * R);
+      g.fillStyle = "#f0e7d5"; g.fillRect(cx - R, y, 2 * R, 2 * R);
       if (im) { const r = Math.max(1, im.width / im.height); g.drawImage(im, cx - R * r, y, 2 * R * r, 2 * R); }
       g.restore();
       g.fillStyle = INK; g.font = `600 30px ${FONT}`; g.fillText(p.name, cx, y + 2 * R + 38);
