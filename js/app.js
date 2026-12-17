@@ -90,6 +90,45 @@ class Wheel {
 
 let wheelA, wheelB, order = [];
 
+
+// ---------- Arka plan: çapraz akan logo şeritleri ----------
+const bg = { rows: [], speed: 14, target: 14 };
+const BASE = 14, FAST = 120;
+function buildBackground() {
+  const diag = $("#diag");
+  const dg = Math.hypot(innerWidth, innerHeight);   // dönmüş katmanın kaplaması gereken uzunluk
+  const per = 12, STEP = 78 + 96, setW = per * STEP, rowGap = 170;
+  const count = Math.ceil(dg / rowGap) + 1;
+  const copies = Math.ceil((dg + 240) / setW) + 1;
+  for (let i = 0; i < count; i++) {
+    const row = document.createElement("div");
+    row.className = "drow";
+    row.style.top = ((i - (count - 1) / 2) * rowGap).toFixed(0) + "px";
+    row.style.left = (-(dg / 2 + 120)).toFixed(0) + "px";
+    const set = [...order].sort(() => Math.random() - 0.5).slice(0, per);
+    row.innerHTML = Array.from({ length: copies }, () => set).flat().map((t) => `<img src="${t.logo}" alt="" draggable="false">`).join("");
+    diag.appendChild(row);
+    bg.rows.push({ el: row, dir: i % 2 ? 1 : -1, x: Math.random() * setW, setW, rowSpeed: 0.8 + Math.random() * 0.5 });
+  }
+}
+let bgLast = performance.now();
+function bgLoop(now) {
+  const dt = Math.min(0.1, (now - bgLast) / 1000); bgLast = now;
+  bg.speed += (bg.target - bg.speed) * Math.min(1, dt * 1.6);
+  if (!reduce) for (const r of bg.rows) {
+    r.x = (r.x + bg.speed * r.rowSpeed * dt) % r.setW;
+    const off = r.dir === 1 ? -r.x : r.x - r.setW;
+    r.el.style.transform = `translateX(${off.toFixed(1)}px)`;
+  }
+  requestAnimationFrame(bgLoop);
+}
+const setGlow = (side, team) => {
+  const g = document.querySelector(".glow." + side);
+  if (!team) { g.classList.remove("on"); return; }
+  g.style.setProperty("--c", "#" + (team.color || "888888"));
+  g.classList.add("on");
+};
+
 // ---------- Takas ekranı ----------
 function phHtml(p) {
   const ini = p.name.split(" ").map((w) => w[0]).slice(0, 2).join("");
@@ -140,6 +179,7 @@ async function spin() {
   if (busy || !league) return;
   busy = true; $("#spin").disabled = true;
   await collapse();
+  setGlow("a", null); setGlow("b", null);
   $("#spin").textContent = "ÇEVİRİYOR…";
   let attempts = 0;
   let idxA = rnd(order.length), idxB;
@@ -147,12 +187,16 @@ async function spin() {
     if (attempts % 3 === 0) {
       $("#status").textContent = "Birinci takım seçiliyor…";
       idxA = rnd(order.length);
+      bg.target = FAST; setGlow("a", null); setGlow("b", null);
       await wheelA.spinTo(idxA, T(3400));
+      bg.target = 30; setGlow("a", order[idxA]);
       await wait(T(500));
     }
     do { idxB = rnd(order.length); } while (idxB === idxA);
     $("#status").textContent = "İkinci takım seçiliyor…";
+    bg.target = FAST; setGlow("b", null);
     await wheelB.spinTo(idxB, T(3800));
+    bg.target = BASE; setGlow("b", order[idxB]);
     teamA = order[idxA]; teamB = order[idxB];
     $("#status").textContent = "Takas hazırlanıyor…";
     await wait(T(700));
@@ -187,10 +231,10 @@ const FONT = '"Outfit", system-ui, sans-serif';
 
 async function downloadCard() {
   try { await Promise.all([document.fonts.load(`700 30px Outfit`), document.fonts.load(`300 30px Outfit`)]); } catch {}
-  const W = 1080, H = 1350, INK = "#1f1d1a", MUTE = "#8d887d";
+  const W = 1080, H = 1350, INK = "#1c2126", MUTE = "#75828c";
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d");
-  g.fillStyle = "#f5f2ea"; g.fillRect(0, 0, W, H);
+  const bgc = g.createRadialGradient(W / 2, 420, 60, W / 2, 420, 1000); bgc.addColorStop(0, "#f4f7f9"); bgc.addColorStop(1, "#dce4ea"); g.fillStyle = bgc; g.fillRect(0, 0, W, H);
   g.textAlign = "center"; g.fillStyle = INK;
   g.textAlign = "left";
   g.font = `300 50px ${FONT}`; const w1 = g.measureText("NBA ").width;
@@ -204,7 +248,7 @@ async function downloadCard() {
 
   const [la, lb] = await Promise.all([loadImg(teamA.logo), loadImg(teamB.logo)]);
   for (const [im, cx] of [[la, 270], [lb, W - 270]]) {
-    g.save(); g.shadowColor = "rgba(70,55,25,.16)"; g.shadowBlur = 40; g.shadowOffsetY = 12;
+    g.save(); g.shadowColor = "rgba(40,62,82,.2)"; g.shadowBlur = 40; g.shadowOffsetY = 12;
     g.fillStyle = "#fff"; g.beginPath(); g.arc(cx, 330, 138, 0, Math.PI * 2); g.fill(); g.restore();
     if (im) g.drawImage(im, cx - 100, 230, 200, 200);
   }
@@ -218,7 +262,7 @@ async function downloadCard() {
       const im = await loadImg(p.headshot);
       const R = 50;
       g.save(); g.beginPath(); g.arc(cx, y + R, R, 0, Math.PI * 2); g.clip();
-      g.fillStyle = "#ebe6d9"; g.fillRect(cx - R, y, 2 * R, 2 * R);
+      g.fillStyle = "#d9e2e8"; g.fillRect(cx - R, y, 2 * R, 2 * R);
       if (im) { const r = Math.max(1, im.width / im.height); g.drawImage(im, cx - R * r, y, 2 * R * r, 2 * R); }
       g.restore();
       g.fillStyle = INK; g.font = `600 30px ${FONT}`; g.fillText(p.name, cx, y + 2 * R + 38);
@@ -258,6 +302,7 @@ async function init() {
   wheelB = new Wheel($("#reelB"), order);
   wheelB.p = (wheelA.p + Math.floor(order.length / 2)) % order.length;
   wheelB.render();
+  buildBackground(); requestAnimationFrame(bgLoop);
   addEventListener("resize", () => { wheelA.measure(); wheelB.measure(); wheelA.render(); wheelB.render(); });
   $("#spin").addEventListener("click", spin);
   $("#again").addEventListener("click", again);
