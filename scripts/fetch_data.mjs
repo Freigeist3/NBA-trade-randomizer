@@ -60,7 +60,14 @@ async function main() {
     if (athletes[0]?.items) athletes = athletes.flatMap((g) => g.items);
     const players = athletes.map((a) => {
       const cs = a.contracts || [];
-      const cur = [a.contract?.salary, cs.find((c) => c.season?.year === year)?.salary, a.contract?.incomingTradeValue].find((v) => v > 0) || 0;
+      let cur = [a.contract?.salary, cs.find((c) => c.season?.year === year)?.salary, a.contract?.incomingTradeValue].find((v) => v > 0) || 0;
+      let salaryEst = false;
+      if (!cur) {
+        // ESPN'de güncel sözleşme yok (yeni imza / rookie): son bilinen maaş, o da yoksa kıdeme göre tahmin.
+        const last = [...cs].sort((x, y) => (y.season?.year ?? 0) - (x.season?.year ?? 0)).find((c) => c.salary > 0);
+        cur = last ? last.salary : (a.experience?.years ?? 0) === 0 ? 2_500_000 : 2_000_000;
+        salaryEst = true;
+      }
       if (!cur && debug.zeroSalary.length < 4) {
         debug.zeroSalary.push({ name: a.displayName, keys: Object.keys(a), contract: a.contract ?? null, contracts: cs.slice(0, 3), year });
       }
@@ -70,6 +77,7 @@ async function main() {
         pos: a.position?.abbreviation || "",
         age: a.age ?? null,
         salary: cur || 0,
+        salaryEst,
         yearsLeft: a.contract?.yearsRemaining ?? null,
         noTrade: !!a.contract?.tradeRestriction,
         headshotUrl: a.headshot?.href || `https://a.espncdn.com/i/headshots/nba/players/full/${a.id}.png`,
@@ -89,7 +97,11 @@ async function main() {
       const url = `${WEB}/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page=${page}&limit=50&sort=offensive.avgPoints%3Adesc&season=${year}&seasontype=2`;
       const d = await getJson(url, 2);
       const list = d.athletes || [];
-      if (page === 1) { debug.statsKeys = Object.keys(d); debug.statsSample = JSON.stringify(list[0] ?? d).slice(0, 3000); }
+      if (page === 1) {
+        debug.statsKeys = Object.keys(d);
+        debug.statsCategoryDefs = JSON.stringify(d.categories ?? null).slice(0, 2500);
+        debug.statsItemCategories = JSON.stringify(list[0]?.categories ?? null).slice(0, 2500);
+      }
       if (!list.length) break;
       for (const it of list) {
         const m = {};
@@ -127,6 +139,21 @@ async function main() {
     throw new Error(`Veri şüpheli: ${teams.length} takım, ${total} oyuncu, ${withSalary} maaşlı. Yazılmadı.`);
   }
 
+
+  // Teşhis: alternatif maaş kaynakları erişilebilir mi? (sadece durum kodu ve küçük bir parça kaydedilir)
+  debug.probe = {};
+  for (const [k, u] of Object.entries({
+    hoopshype: "https://hoopshype.com/salaries/players/",
+    spotrac: "https://www.spotrac.com/nba/rankings/player/_/year/2026/sort/cash_total",
+    bbref: "https://www.basketball-reference.com/contracts/LAL.html",
+  })) {
+    try {
+      const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0 (compatible; nba-trade-randomizer)" } });
+      const t = await r.text();
+      debug.probe[k] = { status: r.status, len: t.length, hasReaves: /Reaves/.test(t), head: t.slice(0, 200).replace(/\s+/g, " ") };
+    } catch (e) { debug.probe[k] = { error: e.message }; }
+  }
+
   // 6) Görseller
   const jobs = [];
   for (const t of teams) {
@@ -143,14 +170,14 @@ async function main() {
       id: t.id, abbr: t.abbr, name: t.name, color: t.color,
       logo: `assets/logos/${t.abbr.toLowerCase()}.png`,
       players: t.players.map((p) => ({
-        id: p.id, name: p.name, pos: p.pos, age: p.age, salary: p.salary, tv: p.tv, noTrade: p.noTrade,
+        id: p.id, name: p.name, pos: p.pos, age: p.age, salary: p.salary, salaryEst: p.salaryEst, tv: p.tv, noTrade: p.noTrade,
         headshot: `assets/players/${p.id}.png`,
       })),
     })),
   };
   await fs.mkdir(path.join(ROOT, "data"), { recursive: true });
   await fs.writeFile(path.join(ROOT, "data/league.json"), JSON.stringify(out));
-  debug.zeroSalaryCount = teams.reduce((s, t) => s + t.players.filter((p) => !p.salary).length, 0);
+  debug.estimatedSalaryCount = teams.reduce((s, t) => s + t.players.filter((p) => p.salaryEst).length, 0);
   await fs.writeFile(path.join(ROOT, "data/debug.json"), JSON.stringify(debug, null, 1));
   console.log(`Yazıldı: ${out.teams.length} takım, ${total} oyuncu`);
 }
