@@ -2,7 +2,7 @@
 // Builds 30 fake teams (direct trade values), runs the engine on a sample of the 870 team pairs in both modes and
 // checks every generated trade with an independent verifier: roster size/waivers, salary matching,
 // aprons, pick ownership, the Stepien rule and the star gap.
-import { RULES, PICK_YEARS, makeState, buildContext, generateTrade, starsOf, badPickForVet } from "../js/engine.js";
+import { RULES, PICK_YEARS, makeState, buildContext, generateTrade, starsOf, badPickForVet, badPickNoUpgrade } from "../js/engine.js";
 
 let seed = 12345;
 const rng = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
@@ -94,6 +94,7 @@ for (let a = 0; a < 30; a++) {
       const e2 = verify(states[b], r.bSends, r.bPicks, r.aSends, r.aPicks, r.bWaives);
       if (e1 || e2) { s.bad++; console.log("INVALID", mode, a, b, e1, e2); continue; }
       if (badPickForVet(r.aPicks, r.bSends) || badPickForVet(r.bPicks, r.aSends)) { s.bad++; console.log("1st for old player", mode, a, b); continue; }
+      if (badPickNoUpgrade(r.aPicks, r.aSends, r.bSends) || badPickNoUpgrade(r.bPicks, r.bSends, r.aSends)) { s.bad++; console.log("1st without an upgrade", mode, a, b); continue; }
       s.ok++;
       if ([...r.aSends, ...r.bSends].some((p) => starsOf(p.tv) >= 3)) s.head = (s.head || 0) + 1;
       s.ratioSum += r.ratio;

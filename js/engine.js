@@ -48,8 +48,12 @@ const ageMarket = (age = 27) =>
   age <= 22 ? 1.08 : age <= 24 ? 1.04 : age <= 30 ? 1 : age === 31 ? 0.96 : age === 32 ? 0.93 : age === 33 ? 0.87 : age === 34 ? 0.82 : age === 35 ? 0.75 : age === 36 ? 0.7 : 0.62;
 // Teenage / 22-year-old stars are close to untouchable: they cost much more than their current level.
 const PROSPECT_AGE = 22, PROSPECT_MULT = 1.3;
+// A player still on a tiny contract at 25-33 is a role player in the league's eyes, however good his box score looks.
+const BARGAIN_SALARY = 5_000_000, BARGAIN_MULT = 0.8;
+const isBargain = (p) => p.salary < BARGAIN_SALARY && p.age >= 25 && p.age <= 33 && starsOf(p.tv) >= 3;
 export const marketTv = (item) => {
   if (item.kind === "pick" || item.age == null) return item.tv;
+  if (isBargain(item)) return item.tv * BARGAIN_MULT;
   return item.tv * (item.age <= PROSPECT_AGE && starsOf(item.tv) >= 3 ? PROSPECT_MULT : ageMarket(item.age));
 };
 
@@ -59,6 +63,16 @@ export function badPickForVet(givenPicks, receivedPlayers) {
   if (!givenPicks.some((k) => k.round === 1) || !receivedPlayers.length) return false;
   const main = receivedPlayers.reduce((a, b) => (b.tv > a.tv ? b : a));
   return (main.age ?? 27) >= VET_AGE && main.tv < VET_STAR_TV;
+}
+
+// A 1st-round pick is what a team adds to get an upgrade: the best player coming back has to be clearly better
+// than the best player going out, or be a real star.
+const UPGRADE_STAR_TV = 65, UPGRADE_MARGIN = 8;
+export function badPickNoUpgrade(givenPicks, givenPlayers, receivedPlayers) {
+  if (!givenPicks.some((k) => k.round === 1) || !receivedPlayers.length) return false;
+  const best = (list) => Math.max(0, ...list.map(marketTv));
+  const got = best(receivedPlayers);
+  return got < UPGRADE_STAR_TV && got < best(givenPlayers) + UPGRADE_MARGIN;
 }
 
 // ---- league context: team strength, stage (contender / rebuilder), projected draft slots ----
@@ -243,6 +257,7 @@ export function generateTrade(stA, stB, mode = "balanced", rng = Math.random) {
 
   const consider = (A, B, ratio) => {
     if (badPickForVet(A.picks, B.players) || badPickForVet(B.picks, A.players)) return;
+    if (badPickNoUpgrade(A.picks, A.players, B.players) || badPickNoUpgrade(B.picks, B.players, A.players)) return;
     const ca = sideCheck(stA, A, B), cb = sideCheck(stB, B, A);
     if (!ca.ok || !cb.ok) return;
     const gainA = perceived(B.items, stA.stage) / Math.max(perceived(A.items, stA.stage), 1e-6);
@@ -295,7 +310,7 @@ export function generateTrade(stA, stB, mode = "balanced", rng = Math.random) {
   const meaningful = (c) => Math.max(c.A.best, c.B.best) >= (crazy ? 40 : 45) && Math.min(c.A.best, c.B.best) >= (crazy ? 0 : 24);
 
   // A post people want to argue about has at least one recognisable name (3 stars or more).
-  const headliner = (c) => [...c.A.players, ...c.B.players].some((p) => (p.star ?? starsOf(p.tv)) >= 3);
+  const headliner = (c) => [...c.A.players, ...c.B.players].some((p) => (p.star ?? starsOf(p.tv)) >= 3 && !isBargain(p));
 
   let pool;
   if (!crazy) {
