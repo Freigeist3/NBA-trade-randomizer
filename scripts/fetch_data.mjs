@@ -57,6 +57,7 @@ const BBR_CODE = { GS: "GSW", NO: "NOP", NY: "NYK", SA: "SAS", UTAH: "UTA", WSH:
 const norm = (n) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’\-]/g, "").replace(/\b(jr|sr|ii|iii|iv)\b/g, "").replace(/\s+/g, " ").trim();
 const decode = (t) => t.replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&");
 
+const contracts = {};
 async function bbrSalaries(teams) {
   const byTeam = new Map(), all = new Map();
   debug.bbr = { ok: 0, failed: [], header: null };
@@ -71,6 +72,11 @@ async function bbrSalaries(teams) {
       const rows = html.split(/<tr[ >]/).slice(1);
       const map = new Map();
       for (const row of rows) {
+        const nmx = row.match(/data-stat="player"[^>]*>(?:<a[^>]*>)?([^<]+)</);
+        if (nmx) {
+          const cells = [...row.matchAll(/<td([^>]*)data-stat="y(\d)"([^>]*)>\$?([\d,]*)</g)].map((m) => [+m[2], parseInt((m[4] || "0").replace(/,/g, ""), 10) || 0, ((m[1] + m[3]).match(/class="([^"]*)"/) || [])[1] || ""]);
+          if (cells.length) contracts[`${t.abbr}|${norm(decode(nmx[1]))}`] = cells.sort((a, b) => a[0] - b[0]).map((c) => [c[1], c[2].replace(/\bright\b|\bcenter\b|\bleft\b/g, "").trim()]);
+        }
         const nm = row.match(/data-stat="player"[^>]*>(?:<a[^>]*>)?([^<]+)</);
         const sal = row.match(/data-stat="y1"[^>]*>\$?([\d,]+)</);
         if (!nm || !sal) continue;
@@ -129,6 +135,8 @@ async function main() {
         salary: cur || 0,
         salaryEst,
         yearsLeft: a.contract?.yearsRemaining ?? null,
+        exp: a.experience?.years ?? null,
+        draft: a.draft ? { y: a.draft.year ?? null, r: a.draft.round ?? null, s: a.draft.selection ?? null } : null,
         noTrade: !!a.contract?.tradeRestriction,
         headshotUrl: a.headshot?.href || `https://a.espncdn.com/i/headshots/nba/players/full/${a.id}.png`,
       };
@@ -143,7 +151,7 @@ async function main() {
   try { await bbrSalaries(teams); } catch (e) { debug.bbrError = e.message; console.warn('BBR maaşları alınamadı:', e.message); }
 
   // 3) İstatistikler (başarısız olursa maaş/yaş tahminiyle devam)
-  const stats = new Map();
+  const stats = new Map(), rawStats = {};
   try {
     for (let page = 1; page <= 15; page++) {
       const url = `${WEB}/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page=${page}&limit=50&sort=offensive.avgPoints%3Adesc&season=${year}&seasontype=2`;
@@ -159,6 +167,7 @@ async function main() {
       for (const it of list) {
         const m = {};
         for (const cat of it.categories || []) (defs[cat.name] || cat.names || []).forEach((n, i) => (m[n] = cat.values?.[i]));
+        rawStats[String(it.athlete?.id)] = m;
         stats.set(String(it.athlete?.id), {
           gp: +m.gamesPlayed || 0, mpg: +m.avgMinutes || 0, pts: +m.avgPoints || 0,
           reb: +m.avgRebounds || 0, ast: +m.avgAssists || 0, stl: +m.avgSteals || 0, blk: +m.avgBlocks || 0,
@@ -209,13 +218,16 @@ async function main() {
       id: t.id, abbr: t.abbr, name: t.name, color: t.color,
       logo: `assets/logos/${t.abbr.toLowerCase()}.png`,
       players: t.players.map((p) => ({
-        id: p.id, name: p.name, pos: p.pos, age: p.age, salary: p.salary, salaryEst: p.salaryEst, tv: p.tv, noTrade: p.noTrade,
+        id: p.id, name: p.name, pos: p.pos, age: p.age, salary: p.salary, salaryEst: p.salaryEst, tv: p.tv, noTrade: p.noTrade, yl: p.yearsLeft, exp: p.exp, dr: p.draft,
         headshot: `assets/players/${p.id}.png`,
       })),
     })),
   };
   await fs.mkdir(path.join(ROOT, "data"), { recursive: true });
   await fs.writeFile(path.join(ROOT, "data/league.json"), JSON.stringify(out));
+  // Audit/model inputs (not loaded by the site): every ESPN stat column per player, and BBR multi-year contracts.
+  await fs.writeFile(path.join(ROOT, "data/stats.json"), JSON.stringify(rawStats));
+  await fs.writeFile(path.join(ROOT, "data/contracts.json"), JSON.stringify(contracts));
   debug.estimatedSalaryCount = teams.reduce((s, t) => s + t.players.filter((p) => p.salaryEst).length, 0);
   await fs.writeFile(path.join(ROOT, "data/debug.json"), JSON.stringify(debug, null, 1));
   console.log(`Yazıldı: ${out.teams.length} takım, ${total} oyuncu`);
