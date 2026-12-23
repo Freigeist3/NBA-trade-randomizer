@@ -217,8 +217,17 @@ async function main() {
   }
 
 
-  // 5b) Future draft picks (ESPN has no public data for them; RealGM lists who holds what). Soft-fail: keep the last good table.
-  let pickTable = null;
+  // 5b) Future draft picks. ESPN has no public data for them; RealGM lists who holds what but blocks the GitHub runner (HTTP 403),
+  // so the Action falls back to data/picks_snapshot.json, which is refreshed by hand from a normal browser.
+  let pickTable = null, picksAsOf = null;
+  const fromSnapshot = async () => {
+    const snap = JSON.parse(await fs.readFile(path.join(ROOT, "data/picks_snapshot.json"), "utf8"));
+    picksAsOf = snap.fetched;
+    return Object.fromEntries(Object.entries(snap.teams).map(([abbr, e]) => [abbr, {
+      picks: e.p.map((k) => { const [year, round, from] = k.split("-"); return { year: +year, round: +round, from }; }),
+      firstCount: e.fc,
+    }]));
+  };
   try {
     const byYear = {};
     for (const y of [2027, 2028, 2029, 2030]) {
@@ -227,19 +236,19 @@ async function main() {
       byYear[y] = parseFutureDraft(await r.text(), y);
       await new Promise((r) => setTimeout(r, 3000));
     }
-    const last = (n) => n.trim().split(/\s+/).pop().toLowerCase();
+    const last = (n) => { const w = n.trim().split(/\s+/).pop().toLowerCase(); return w === "sixers" ? "76ers" : w; };
     const byName = {};
     for (const t of teams) byName[last(t.name)] = t.abbr;
     const named = Object.fromEntries(Object.entries(byYear).map(([y, m]) => [y, Object.fromEntries(Object.entries(m).map(([n, v]) => [last(n), v]))]));
     pickTable = buildPickTable(named, byName);
     const nTeams = Object.keys(pickTable).length, nPicks = Object.values(pickTable).reduce((s, e) => s + e.picks.length, 0);
-    debug.picks = { teams: nTeams, tradeablePicks: nPicks };
-    if (nTeams < 30 || nPicks < 100) throw new Error(`pick table looks wrong: ${nTeams} teams, ${nPicks} picks`);
-    console.log(`Picks: ${nPicks} tradeable picks for ${nTeams} teams`);
+    if (nTeams < 30 || nPicks < 60) throw new Error(`pick table looks wrong: ${nTeams} teams, ${nPicks} picks`);
+    picksAsOf = new Date().toISOString().slice(0, 10);
+    debug.picks = { source: "live", teams: nTeams, tradeablePicks: nPicks };
   } catch (e) {
-    console.warn("Pick fetch failed, keeping previous table:", e.message);
-    debug.picks = { error: e.message };
-    try { const old = JSON.parse(await fs.readFile(path.join(ROOT, "data/league.json"), "utf8")); pickTable = Object.fromEntries(old.teams.filter((t) => t.picks).map((t) => [t.abbr, { picks: t.picks, firstCount: t.firstCount }])); if (!Object.keys(pickTable).length) pickTable = null; } catch { pickTable = null; }
+    console.warn("Live pick fetch failed, using snapshot:", e.message);
+    try { pickTable = await fromSnapshot(); debug.picks = { source: "snapshot", asOf: picksAsOf, liveError: e.message }; }
+    catch (e2) { pickTable = null; debug.picks = { source: "none", error: e2.message }; }
   }
 
   // 6) Görseller
@@ -255,6 +264,7 @@ async function main() {
     updated: new Date().toISOString(),
     season: year,
     starCuts,
+    picksAsOf,
     teams: teams.map((t) => ({
       id: t.id, abbr: t.abbr, name: t.name, color: t.color, w: t.w ?? null, l: t.l ?? null,
       logo: `assets/logos/${t.abbr.toLowerCase()}.png`,
