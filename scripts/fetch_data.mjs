@@ -150,36 +150,47 @@ async function main() {
 
   try { await bbrSalaries(teams); } catch (e) { debug.bbrError = e.message; console.warn('BBR maaşları alınamadı:', e.message); }
 
-  // 3) İstatistikler (başarısız olursa maaş/yaş tahminiyle devam)
-  const stats = new Map(), rawStats = {};
+  // 3) Statistics: current and previous season (value model blends both), plus standings.
+  const fetchStats = async (season, label) => {
+    const raw = {};
+    try {
+      for (let page = 1; page <= 15; page++) {
+        const url = `${WEB}/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page=${page}&limit=50&sort=offensive.avgPoints%3Adesc&season=${season}&seasontype=2`;
+        const d = await getJson(url, 2);
+        const list = d.athletes || [];
+        if (!list.length) break;
+        const defs = Object.fromEntries((d.categories || []).map((c) => [c.name, c.names || []]));
+        for (const it of list) {
+          const m = {};
+          for (const cat of it.categories || []) (defs[cat.name] || cat.names || []).forEach((n, i) => (m[n] = cat.values?.[i]));
+          raw[String(it.athlete?.id)] = m;
+        }
+      }
+      debug[label] = Object.keys(raw).length;
+    } catch (e) { debug[label + "Error"] = e.message; console.warn(label, "failed:", e.message); }
+    return raw;
+  };
+  const rawStats = await fetchStats(year, "statsParsed");
+  const rawPrev = await fetchStats(year - 1, "statsPrevParsed");
+  const toStats = (m) => m && {
+    gp: +m.gamesPlayed || 0, mpg: +m.avgMinutes || 0, pts: +m.avgPoints || 0,
+    reb: +m.avgRebounds || 0, ast: +m.avgAssists || 0, stl: +m.avgSteals || 0, blk: +m.avgBlocks || 0,
+  };
+  const stats = new Map(Object.entries(rawStats).map(([id, m]) => [id, toStats(m)]));
+  console.log("Players with stats:", stats.size, "| previous season:", Object.keys(rawPrev).length);
+
+  // Standings (wins/losses) for projecting draft-pick value. Optional: failures are ignored.
+  const records = {};
   try {
-    for (let page = 1; page <= 15; page++) {
-      const url = `${WEB}/statistics/byathlete?region=us&lang=en&contentorigin=espn&isqualified=false&page=${page}&limit=50&sort=offensive.avgPoints%3Adesc&season=${year}&seasontype=2`;
-      const d = await getJson(url, 2);
-      const list = d.athletes || [];
-      if (page === 1) {
-        debug.statsKeys = Object.keys(d);
-        debug.statsCategoryDefs = JSON.stringify(d.categories ?? null).slice(0, 2500);
-        debug.statsItemCategories = JSON.stringify(list[0]?.categories ?? null).slice(0, 2500);
-      }
-      if (!list.length) break;
-      const defs = Object.fromEntries((d.categories || []).map((c) => [c.name, c.names || []]));
-      for (const it of list) {
-        const m = {};
-        for (const cat of it.categories || []) (defs[cat.name] || cat.names || []).forEach((n, i) => (m[n] = cat.values?.[i]));
-        rawStats[String(it.athlete?.id)] = m;
-        stats.set(String(it.athlete?.id), {
-          gp: +m.gamesPlayed || 0, mpg: +m.avgMinutes || 0, pts: +m.avgPoints || 0,
-          reb: +m.avgRebounds || 0, ast: +m.avgAssists || 0, stl: +m.avgSteals || 0, blk: +m.avgBlocks || 0,
-        });
-      }
+    const st = await getJson(`https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=${year}`, 2);
+    const entries = (st.children || []).flatMap((c) => c.standings?.entries || []);
+    for (const e of entries) {
+      const g = (n) => e.stats?.find((x) => x.name === n)?.value;
+      records[String(e.team?.id)] = { w: g("wins") ?? 0, l: g("losses") ?? 0 };
     }
-    console.log("İstatistik bulunan oyuncu:", stats.size);
-    debug.statsParsed = stats.size;
-  } catch (e) {
-    debug.statsError = e.message;
-    console.warn("İstatistikler alınamadı, maaş/yaş tahmini kullanılacak:", e.message);
-  }
+    debug.standings = Object.keys(records).length;
+  } catch (e) { debug.standingsError = e.message; }
+  for (const t of teams) { const r = records[t.id]; if (r) { t.w = r.w; t.l = r.l; } }
 
   // 4) Değerler + override'lar
   let overrides = {};
@@ -215,7 +226,7 @@ async function main() {
     updated: new Date().toISOString(),
     season: year,
     teams: teams.map((t) => ({
-      id: t.id, abbr: t.abbr, name: t.name, color: t.color,
+      id: t.id, abbr: t.abbr, name: t.name, color: t.color, w: t.w ?? null, l: t.l ?? null,
       logo: `assets/logos/${t.abbr.toLowerCase()}.png`,
       players: t.players.map((p) => ({
         id: p.id, name: p.name, pos: p.pos, age: p.age, salary: p.salary, salaryEst: p.salaryEst, tv: p.tv, noTrade: p.noTrade, yl: p.yearsLeft, exp: p.exp, dr: p.draft,
@@ -227,6 +238,7 @@ async function main() {
   await fs.writeFile(path.join(ROOT, "data/league.json"), JSON.stringify(out));
   // Audit/model inputs (not loaded by the site): every ESPN stat column per player, and BBR multi-year contracts.
   await fs.writeFile(path.join(ROOT, "data/stats.json"), JSON.stringify(rawStats));
+  await fs.writeFile(path.join(ROOT, "data/stats_prev.json"), JSON.stringify(rawPrev));
   await fs.writeFile(path.join(ROOT, "data/contracts.json"), JSON.stringify(contracts));
   debug.estimatedSalaryCount = teams.reduce((s, t) => s + t.players.filter((p) => p.salaryEst).length, 0);
   await fs.writeFile(path.join(ROOT, "data/debug.json"), JSON.stringify(debug, null, 1));
