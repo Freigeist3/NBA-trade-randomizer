@@ -1,4 +1,4 @@
-import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=14";
+import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=15";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -7,7 +7,7 @@ const starN = (p) => p.star ?? starsOf(p.tv);
 const stars = (p) => { const n = starN(p); return "★".repeat(n) + "<i>" + "★".repeat(5 - n) + "</i>"; };
 const ord = (r) => (r === 1 ? "1st" : "2nd");
 let ctx = null;
-import { summarize, payPct, PAY_MARKS } from "./summary.js?v=14";
+import { summarize, payPct, PAY_MARKS } from "./summary.js?v=15";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -40,7 +40,7 @@ let teamA = null, teamB = null, trade = null, hasResult = false;
 class Wheel {
   constructor(el, teams) {
     this.el = el; this.teams = teams; this.N = teams.length; this.drum = el.querySelector('.drum');
-    this.p = Math.floor(Math.random() * this.N); this.fade = 1; this.u = 0; this.spinning = false;
+    this.p = Math.floor(Math.random() * this.N); this.locked = false; this.fade = 1; this.u = 0; this.spinning = false;
     this.items = teams.map((t) => {
       const d = document.createElement("div");
       d.className = "wl";
@@ -63,7 +63,8 @@ class Wheel {
       it._h = false;
       const base = Math.pow(Math.max(0, 1 - a / 1.7), 1.1);   // brightness: 1 in the centre, fading outwards
       const center = Math.max(0, 1 - a * 1.6);
-      const o = base * (this.fade + (1 - this.fade) * center);
+      const fade = this.locked ? 0 : this.fade;          // a pinned wheel shows only its team
+      const o = base * (fade + (1 - fade) * center);
       const s = 1 - 0.3 * Math.min(a, 1.2);                   // smaller away from the centre
       it.style.opacity = o.toFixed(3);
       it.style.transform = `translateY(${(d * L * 0.95).toFixed(1)}px) scale(${s.toFixed(3)})`;
@@ -113,7 +114,7 @@ let idleLast = performance.now();
 function idleLoop(now) {
   const dt = Math.min(0.1, (now - idleLast) / 1000); idleLast = now;
   if (!reduce && wheelA && !busy && !hasResult) {
-    [wheelA, wheelB].forEach((w, i) => { if (!w.spinning) { w.p = (w.p + IDLE[i] * dt) % w.N; w.render(); } });
+    [wheelA, wheelB].forEach((w, i) => { if (!w.spinning && !w.locked) { w.p = (w.p + IDLE[i] * dt) % w.N; w.render(); } });
   }
   requestAnimationFrame(idleLoop);
 }
@@ -224,14 +225,16 @@ async function reveal() {
 
 async function spin() {
   if (busy || !league) return;
-  busy = true; $("#spin").disabled = true;
+  busy = true; $("#spin").disabled = true; $("#pin").disabled = true;
   await collapse();
   setGlow("a", null); setGlow("b", null);
   $("#spin").textContent = "SPINNING…";
   let attempts = 0;
-  let idxA = rnd(order.length), idxB;
+  let idxA = pinned >= 0 ? pinned : rnd(order.length), idxB;
   while (true) {
-    if (attempts % 3 === 0) {
+    if (pinned >= 0) {
+      setGlow("a", order[pinned]);
+    } else if (attempts % 3 === 0) {
       $("#status").textContent = "Picking the first team…";
       idxA = rnd(order.length);
       bg.target = FAST; setGlow("a", null); setGlow("b", null);
@@ -240,7 +243,7 @@ async function spin() {
       await wait(T(500));
     }
     do { idxB = rnd(order.length); } while (idxB === idxA);
-    $("#status").textContent = "Picking the second team…";
+    $("#status").textContent = pinned >= 0 ? "Picking the other team…" : "Picking the second team…";
     bg.target = FAST; setGlow("b", null);
     await wheelB.spinTo(idxB, T(4800));
     bg.target = BASE; setGlow("b", order[idxB]);
@@ -249,13 +252,13 @@ async function spin() {
     await wait(T(700));
     trade = makeTrade();
     if (trade && !(mode === "balanced" && trade.ratio < 0.72 && attempts < 4)) break;
-    if (++attempts >= 7 && !trade) { $("#status").textContent = "No valid trade found, try again."; $("#spin").textContent = "SPIN!"; $("#spin").disabled = false; busy = false; return; }
+    if (++attempts >= 7 && !trade) { $("#status").textContent = "No valid trade found, try again."; $("#spin").textContent = "SPIN!"; $("#spin").disabled = false; $("#pin").disabled = false; busy = false; return; }
     $("#status").textContent = trade ? "That pair did not give a balanced trade, spinning again…" : "No rule-compliant trade for that pair, spinning again…";
   }
   $("#status").textContent = "";
   await reveal();
   $("#spin").textContent = "SPIN AGAIN!";
-  $("#spin").disabled = false; busy = false;
+  $("#spin").disabled = false; $("#pin").disabled = false; busy = false;
 }
 
 async function again() {
@@ -405,6 +408,46 @@ async function shareCard() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// ---------- Pinned team ----------
+let pinned = -1; // index in `order`, or -1
+const PIN_KEY = "pinnedTeam";
+
+function applyPin(abbr) {
+  pinned = abbr ? order.findIndex((t) => t.abbr === abbr) : -1;
+  wheelA.locked = pinned >= 0;
+  if (pinned >= 0) wheelA.p = pinned;
+  wheelA.render();
+  $("#pinLabel").textContent = pinned >= 0 ? `${order[pinned].name} pinned · change` : "Pin my team";
+  $("#pin").classList.toggle("on", pinned >= 0);
+  $("#unpin").hidden = pinned < 0;
+  document.querySelectorAll("#pickerGrid button").forEach((b) => b.classList.toggle("sel", b.dataset.abbr === abbr));
+}
+
+async function choosePin(abbr) {
+  closePicker();
+  if (busy) return;
+  try { abbr ? localStorage.setItem(PIN_KEY, abbr) : localStorage.removeItem(PIN_KEY); } catch {}
+  busy = true;
+  // the result on screen belongs to the old pair, so clear it first
+  if (hasResult) { setGlow("a", null); setGlow("b", null); await collapse(); $("#spin").textContent = "SPIN!"; teamA = teamB = trade = null; }
+  applyPin(abbr);
+  busy = false;
+}
+
+const openPicker = () => { if (busy) return; $("#picker").hidden = false; };
+const closePicker = () => { $("#picker").hidden = true; };
+
+function buildPicker() {
+  $("#pickerGrid").innerHTML = [...league.teams].sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => `<button type="button" data-abbr="${t.abbr}" aria-label="${t.name}"><img src="${t.logo}" alt="" loading="lazy"><span>${t.abbr}</span></button>`).join("");
+  $("#pickerGrid").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) choosePin(b.dataset.abbr); });
+  $("#pin").addEventListener("click", openPicker);
+  $("#unpin").addEventListener("click", () => choosePin(null));
+  $("#pickerClose").addEventListener("click", closePicker);
+  $("#picker").addEventListener("click", (e) => { if (e.target.id === "picker") closePicker(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") closePicker(); });
+}
+
 // ---------- init ----------
 async function init() {
   try {
@@ -423,6 +466,10 @@ async function init() {
   wheelB.render();
   buildBackground(); requestAnimationFrame(bgLoop); requestAnimationFrame(idleLoop);
   addEventListener("resize", () => { wheelA.measure(); wheelB.measure(); wheelA.render(); wheelB.render(); });
+  buildPicker();
+  let saved = null;
+  try { saved = localStorage.getItem(PIN_KEY); } catch {}
+  if (saved) applyPin(saved);
   $("#spin").addEventListener("click", spin);
   $("#again").addEventListener("click", again);
   $("#download").addEventListener("click", shareCard);
