@@ -1,4 +1,4 @@
-import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=15";
+import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=16";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -7,7 +7,7 @@ const starN = (p) => p.star ?? starsOf(p.tv);
 const stars = (p) => { const n = starN(p); return "★".repeat(n) + "<i>" + "★".repeat(5 - n) + "</i>"; };
 const ord = (r) => (r === 1 ? "1st" : "2nd");
 let ctx = null;
-import { summarize, payPct, PAY_MARKS } from "./summary.js?v=15";
+import { summarize, payPct, PAY_MARKS } from "./summary.js?v=16";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -190,11 +190,7 @@ function payRow(team, pay) {
 function summaryHtml(t) {
   const s = summarize(t);
   const axis = `<div class="paxis">${PAY_MARKS.map((m) => `<span style="left:${(payPct(m.v) * 100).toFixed(1)}%" title="${m.key === "Cap" ? "Salary cap" : m.key === "Tax" ? "Tax line" : m.key === "A1" ? "First apron" : "Second apron"}">${m.key}</span>`).join("")}</div>`;
-  return `<div class="chips"><span class="chip dark">Balanced trade</span>${s.chips.map((c) => `<span class="chip">${c}</span>`).join("")}</div>
-    <div class="meter">
-      <div class="mtop"><span>${teamA.abbr} sends ${s.shareA}%</span><b>${s.balance}% balanced</b><span>${teamB.abbr} sends ${s.shareB}%</span></div>
-      <div class="mbar"><i style="width:${s.shareA}%;background:${hex(teamA)}"></i><i style="width:${s.shareB}%;background:${hex(teamB)}"></i><u></u></div>
-    </div>
+  return `<div class="chips">${s.chips.map((c) => `<span class="chip">${c}</span>`).join("")}</div>
     <div class="pay"><div class="plabel">Payroll after the trade</div><div class="prows"><div class="paxrow"><b></b>${axis}<span class="pnum"></span></div>${payRow(teamA, trade.payroll.a)}${payRow(teamB, trade.payroll.b)}</div></div>`;
 }
 function renderResult() {
@@ -253,7 +249,7 @@ async function spin() {
     trade = makeTrade();
     if (trade && !(mode === "balanced" && trade.ratio < 0.72 && attempts < 4)) break;
     if (++attempts >= 7 && !trade) { $("#status").textContent = "No valid trade found, try again."; $("#spin").textContent = "SPIN!"; $("#spin").disabled = false; $("#pin").disabled = false; busy = false; return; }
-    $("#status").textContent = trade ? "That pair did not give a balanced trade, spinning again…" : "No rule-compliant trade for that pair, spinning again…";
+    $("#status").textContent = trade ? "Looking for a better trade, spinning again…" : "No rule-compliant trade for that pair, spinning again…";
   }
   $("#status").textContent = "";
   await reveal();
@@ -300,8 +296,8 @@ async function renderCard() {
   g.font = `300 46px ${FONT}`; g.fillText("NBA ", x0, 88);
   g.font = `700 46px ${FONT}`; g.fillText("TRADE RANDOMIZER", x0 + w1, 88);
 
-  // chips: Balanced trade + trade shape
-  const chips = [["BALANCED TRADE", true], ...sm.chips.map((t) => [t.toUpperCase(), false])];
+  // chips: trade shape
+  const chips = sm.chips.map((t) => [t.toUpperCase(), false]);
   g.font = `600 22px ${FONT}`;
   const widths = chips.map(([t]) => g.measureText(t).width + 44);
   let cx0 = (W - widths.reduce((a, b) => a + b, 0) - 14 * (chips.length - 1)) / 2;
@@ -323,7 +319,7 @@ async function renderCard() {
   }
 
   // asset rows
-  const Y0 = 500, Y1 = 985;
+  const Y0 = 500, Y1 = 1070;
   const rows = Math.max(trade.aSends.length + trade.aPicks.length, trade.bSends.length + trade.bPicks.length, 1);
   const RH = Math.min(150, (Y1 - Y0) / rows);
   const R = Math.min(58, RH * 0.38);
@@ -362,25 +358,16 @@ async function renderCard() {
   await side(trade.aSends, trade.aPicks, XA); await side(trade.bSends, trade.bPicks, XB);
 
   // summary panel
-  const PX = 60, PY = 1000, PW = W - 120, PH = 265;
+  const PX = 60, PY = 1085, PW = W - 120, PH = 180;
   rrect(g, PX, PY, PW, PH, 28); g.fillStyle = "rgba(240,231,213,.65)"; g.fill();
   const IX = PX + 36, IW = PW - 72;
-  g.textAlign = "left"; g.fillStyle = MUTE; g.font = `300 22px ${FONT}`; g.fillText(`${teamA.abbr} sends ${sm.shareA}%`, IX, PY + 50);
-  g.textAlign = "right"; g.fillText(`${teamB.abbr} sends ${sm.shareB}%`, IX + IW, PY + 50);
-  g.textAlign = "center"; g.fillStyle = INK; g.font = `700 26px ${FONT}`; g.fillText(`${sm.balance}% balanced`, W / 2, PY + 50);
-  const bw = IW, bx = IX, by = PY + 66, bh = 20, wa = Math.round((bw - 4) * sm.shareA / 100);
-  g.save(); rrect(g, bx, by, bw, bh, 10); g.clip();
-  g.fillStyle = hex(teamA); g.fillRect(bx, by, wa, bh); g.fillStyle = hex(teamB); g.fillRect(bx + wa + 4, by, bw - wa - 4, bh);
-  g.restore();
-  g.fillStyle = INK; g.fillRect(bx + bw / 2 - 1.5, by - 5, 3, bh + 10);
-
   // payroll rows
-  g.textAlign = "left"; g.fillStyle = MUTE; g.font = `300 20px ${FONT}`; g.fillText("PAYROLL AFTER THE TRADE", IX, PY + 134);
+  g.textAlign = "left"; g.fillStyle = MUTE; g.font = `300 20px ${FONT}`; g.fillText("PAYROLL AFTER THE TRADE", IX, PY + 36);
   const tx0 = IX + 78, tw = 560, nx = IX + IW;
   const pos = (v) => tx0 + tw * payPct(v);
   g.textAlign = "center"; g.font = `400 16px ${FONT}`;
-  for (const m of PAY_MARKS) g.fillText(m.key, pos(m.v), PY + 160);
-  [[teamA, trade.payroll.a, PY + 192], [teamB, trade.payroll.b, PY + 232]].forEach(([t, pay, y]) => {
+  for (const m of PAY_MARKS) g.fillText(m.key, pos(m.v), PY + 62);
+  [[teamA, trade.payroll.a, PY + 100], [teamB, trade.payroll.b, PY + 140]].forEach(([t, pay, y]) => {
     g.textAlign = "left"; g.fillStyle = INK; g.font = `700 22px ${FONT}`; g.fillText(t.abbr, IX, y + 8);
     rrect(g, tx0, y - 8, tw, 16, 8); g.fillStyle = "#e6dcc9"; g.fill();
     g.save(); rrect(g, tx0, y - 8, tw, 16, 8); g.clip(); g.fillStyle = hex(t); g.fillRect(tx0, y - 8, tw * payPct(pay.after), 16); g.restore();

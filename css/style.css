@@ -92,16 +92,11 @@ footer { margin-top: 10px; max-width: 520px; color: var(--mute); font-size: 12px
 .pl .ph.pk { border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--ink); background: var(--chip); }
 .waive { margin-top: 10px; color: var(--mute); font-size: 12.5px; font-weight: 300; font-style: italic; }
 
-/* ---- result summary: chips, balance meter, payroll bars ---- */
+/* ---- result summary: chips, payroll bars ---- */
 .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .chip { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; padding: 7px 14px; border-radius: 999px; border: 1px solid #d6c9ab; color: var(--ink); }
 .chip.dark { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-.meter, .pay { margin-top: 12px; padding: 14px 18px; border-radius: 20px; background: rgba(240,231,213,.55); text-align: left; }
-.mtop { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 300; color: var(--mute); }
-.mtop b { font-size: 16px; font-weight: 700; color: var(--ink); }
-.mbar { position: relative; display: flex; gap: 3px; height: 12px; margin-top: 9px; border-radius: 6px; overflow: hidden; }
-.mbar i { display: block; height: 100%; transition: width 1.4s var(--calm); }
-.mbar u { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); opacity: .55; }
+.pay { margin-top: 12px; padding: 14px 18px; border-radius: 20px; background: rgba(240,231,213,.55); text-align: left; }
 .plabel { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); font-weight: 300; }
 .prows { margin-top: 6px; display: grid; gap: 7px; }
 .prow, .paxrow { display: grid; grid-template-columns: 38px 1fr 150px; align-items: center; gap: 10px; }
@@ -119,8 +114,6 @@ footer { margin-top: 10px; max-width: 520px; color: var(--mute); font-size: 12px
 @media (max-width: 720px) {
   .prow, .paxrow { grid-template-columns: 32px 1fr 118px; gap: 7px; }
   .pnum { font-size: 11px; }
-  .mtop { font-size: 11px; }
-  .mtop b { font-size: 13px; }
 }
 
 /* ---- pin my team ---- */

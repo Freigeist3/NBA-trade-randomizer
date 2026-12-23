@@ -6,7 +6,7 @@
   <title>NBA Trade Randomizer</title>
   <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <meta name="description" content="Spin two random NBA teams and get a balanced, rule-checked trade with players and draft picks.">
+  <meta name="description" content="Spin two random NBA teams and get a rule-checked trade with players and draft picks.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="NBA Trade Randomizer">
   <meta property="og:description" content="Two random teams, one trade. Who won it?">
@@ -26,8 +26,8 @@
     }
   </script>
   <link rel="preload" href="fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="modulepreload" href="js/engine.js?v=15">
-  <link rel="stylesheet" href="css/style.css?v=15">
+  <link rel="modulepreload" href="js/engine.js?v=16">
+  <link rel="stylesheet" href="css/style.css?v=16">
   <script>
     // Start downloading the data right away, in parallel with the scripts.
     window.__league = fetch("data/league.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
@@ -79,6 +79,6 @@
       <button id="unpin" class="ghost" type="button" hidden>Unpin team</button>
     </div>
   </div>
-  <script type="module" src="js/app.js?v=15"></script>
+  <script type="module" src="js/app.js?v=16"></script>
 </body>
 </html>
