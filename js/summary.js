@@ -1,5 +1,5 @@
 // Numbers shared by the on-page result summary and the PNG share card.
-import { RULES } from "./engine.js?v=11";
+import { RULES } from "./engine.js?v=12";
 
 export const PAY_MIN = 150e6, PAY_MAX = 235e6;
 export const payPct = (v) => Math.max(0, Math.min(1, (v - PAY_MIN) / (PAY_MAX - PAY_MIN)));

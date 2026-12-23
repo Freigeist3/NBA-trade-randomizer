@@ -1,4 +1,4 @@
-import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=11";
+import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=12";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -7,7 +7,7 @@ const starN = (p) => p.star ?? starsOf(p.tv);
 const stars = (p) => { const n = starN(p); return "★".repeat(n) + "<i>" + "★".repeat(5 - n) + "</i>"; };
 const ord = (r) => (r === 1 ? "1st" : "2nd");
 let ctx = null;
-import { summarize, payPct, PAY_MARKS } from "./summary.js?v=11";
+import { summarize, payPct, PAY_MARKS } from "./summary.js?v=12";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -320,11 +320,12 @@ async function renderCard() {
   // asset rows
   const Y0 = 500, Y1 = 985;
   const rows = Math.max(trade.aSends.length + trade.aPicks.length, trade.bSends.length + trade.bPicks.length, 1);
-  const RH = Math.min(124, (Y1 - Y0) / rows);
-  const R = Math.min(48, RH * 0.38);
-  const ink = (n) => Math.round(n * Math.min(1, RH / 110 + 0.1));
+  const RH = Math.min(150, (Y1 - Y0) / rows);
+  const R = Math.min(58, RH * 0.38);
+  const ink = (n) => Math.round(n * Math.min(1.18, RH / 110 + 0.1));
+  const yTop = Y0 + Math.max(0, Y1 - Y0 - rows * RH) / 2;
   async function side(list, picks, x) {
-    let y = Y0;
+    let y = yTop;
     g.textAlign = "left";
     for (const p of list) {
       g.strokeStyle = LINE; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + COLW, y); g.stroke();
