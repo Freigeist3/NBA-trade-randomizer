@@ -30,7 +30,9 @@
  "statsPrevParsed": 582,
  "standings": 30,
  "picks": {
-  "error": "RealGM 2027: HTTP 403"
+  "source": "snapshot",
+  "asOf": "2026-12-23",
+  "liveError": "RealGM 2027: HTTP 403"
  },
  "estimatedSalaryCount": 88
 }
