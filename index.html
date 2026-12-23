@@ -4,10 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NBA Trade Randomizer</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="description" content="Spin two random NBA teams and get a balanced, rule-checked trade with players and draft picks.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="NBA Trade Randomizer">
+  <meta property="og:description" content="Two random teams, one trade. Who won it?">
+  <meta property="og:url" content="https://freigeist3.github.io/NBA-trade-randomizer/">
+  <meta property="og:image" content="https://freigeist3.github.io/NBA-trade-randomizer/icons/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <script>
+    // Visitor counter (GoatCounter). Put your site code between the quotes to switch it on; empty = off.
+    const GOATCOUNTER = "";
+    if (GOATCOUNTER) {
+      const s = document.createElement("script");
+      s.async = true; s.src = "https://gc.zgo.at/count.js";
+      s.dataset.goatcounter = `https://${GOATCOUNTER}.goatcounter.com/count`;
+      document.head.appendChild(s);
+    }
+  </script>
   <link rel="preload" href="fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="modulepreload" href="js/engine.js?v=13">
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="modulepreload" href="js/engine.js?v=14">
+  <link rel="stylesheet" href="css/style.css?v=14">
   <script>
     // Start downloading the data right away, in parallel with the scripts.
     window.__league = fetch("data/league.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
@@ -38,16 +58,16 @@
     <div class="reveal">
       <div class="reveal-inner">
         <section id="result" class="result"></section>
-        <div id="tag" class="tag"></div>
         <div class="actions">
           <button id="again" class="ghost">Same teams, new trade</button>
           <button id="download" class="share"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share trade</button>
         </div>
+        <div id="tag" class="tag"></div>
       </div>
     </div>
 
     <footer>Data: ESPN, Basketball-Reference. Stars are estimated from salary, age and stats; they are not an official rating.</footer>
   </div>
-  <script type="module" src="js/app.js?v=13"></script>
+  <script type="module" src="js/app.js?v=14"></script>
 </body>
 </html>

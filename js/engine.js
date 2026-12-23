@@ -43,6 +43,24 @@ const asset = (tv) => {
 };
 const W = [1, 0.5, 0.25, 0.15, 0.1];
 
+// Trade-market value: the league pays less for old players than their current level suggests, a bit more for youth.
+const ageMarket = (age = 27) =>
+  age <= 22 ? 1.08 : age <= 24 ? 1.04 : age <= 30 ? 1 : age === 31 ? 0.96 : age === 32 ? 0.93 : age === 33 ? 0.87 : age === 34 ? 0.82 : age === 35 ? 0.75 : age === 36 ? 0.7 : 0.62;
+// Teenage / 22-year-old stars are close to untouchable: they cost much more than their current level.
+const PROSPECT_AGE = 22, PROSPECT_MULT = 1.3;
+export const marketTv = (item) => {
+  if (item.kind === "pick" || item.age == null) return item.tv;
+  return item.tv * (item.age <= PROSPECT_AGE && starsOf(item.tv) >= 3 ? PROSPECT_MULT : ageMarket(item.age));
+};
+
+// Nobody gives up a 1st-round pick when the main thing coming back is an ageing, non-star player.
+const VET_AGE = 34, VET_STAR_TV = 60;
+export function badPickForVet(givenPicks, receivedPlayers) {
+  if (!givenPicks.some((k) => k.round === 1) || !receivedPlayers.length) return false;
+  const main = receivedPlayers.reduce((a, b) => (b.tv > a.tv ? b : a));
+  return (main.age ?? 27) >= VET_AGE && main.tv < VET_STAR_TV;
+}
+
 // ---- league context: team strength, stage (contender / rebuilder), projected draft slots ----
 export function buildContext(league) {
   if (league.starCuts) CUTS = [league.starCuts[2], league.starCuts[3], league.starCuts[4], league.starCuts[5]]; // keys: star level -> minimum tv
@@ -102,7 +120,7 @@ export function makeState(team, ctx) {
 
 // ---- packages ----
 function valueOf(items) {
-  const tvs = items.map((i) => i.tv).sort((a, b) => b - a);
+  const tvs = items.map(marketTv).sort((a, b) => b - a);
   let v = 0;
   tvs.forEach((tv, i) => (v += (W[i] ?? 0.1) * asset(tv)));
   return v;
@@ -116,7 +134,7 @@ function mult(item, stage) {
   if (stage === "C") return age >= 29 ? 1.08 : age <= 23 ? 0.95 : 1;
   return age >= 29 ? 0.88 : age <= 23 ? 1.07 : 1;
 }
-const perceived = (items, stage) => valueOf(items.map((i) => ({ tv: i.tv * mult(i, stage) })));
+const perceived = (items, stage) => valueOf(items.map((i) => ({ tv: marketTv(i) * mult(i, stage) })));
 
 function pack(players, picks = []) {
   const items = [...players, ...picks].sort((a, b) => b.tv - a.tv);
@@ -124,7 +142,7 @@ function pack(players, picks = []) {
     players: [...players].sort((a, b) => b.tv - a.tv),
     picks,
     items,
-    as: items.map((i) => asset(i.tv)),
+    as: items.map((i) => asset(marketTv(i))).sort((a, b) => b - a),
     n: players.length,
     sal: players.reduce((s, p) => s + p.salary, 0),
     best: items.length ? items[0].tv : 0,
@@ -224,6 +242,7 @@ export function generateTrade(stA, stB, mode = "balanced", rng = Math.random) {
   const cands = [];
 
   const consider = (A, B, ratio) => {
+    if (badPickForVet(A.picks, B.players) || badPickForVet(B.picks, A.players)) return;
     const ca = sideCheck(stA, A, B), cb = sideCheck(stB, B, A);
     if (!ca.ok || !cb.ok) return;
     const gainA = perceived(B.items, stA.stage) / Math.max(perceived(A.items, stA.stage), 1e-6);
@@ -275,9 +294,14 @@ export function generateTrade(stA, stB, mode = "balanced", rng = Math.random) {
   const starGap = (c) => Math.abs(starsOf(c.A.best) - starsOf(c.B.best));
   const meaningful = (c) => Math.max(c.A.best, c.B.best) >= (crazy ? 40 : 45) && Math.min(c.A.best, c.B.best) >= (crazy ? 0 : 24);
 
+  // A post people want to argue about has at least one recognisable name (3 stars or more).
+  const headliner = (c) => [...c.A.players, ...c.B.players].some((p) => (p.star ?? starsOf(p.tv)) >= 3);
+
   let pool;
   if (!crazy) {
-    pool = cands.filter((c) => meaningful(c) && starGap(c) <= 1 && c.winwin >= 0.78);
+    pool = cands.filter((c) => meaningful(c) && headliner(c) && starGap(c) <= 1 && c.winwin >= 0.78);
+    if (!pool.length) pool = cands.filter((c) => meaningful(c) && headliner(c) && starGap(c) <= 1 && c.winwin >= 0.7);
+    if (!pool.length) pool = cands.filter((c) => meaningful(c) && starGap(c) <= 1 && c.winwin >= 0.78);
     if (!pool.length) pool = cands.filter((c) => starGap(c) <= 1 && c.winwin >= 0.7);
     if (!pool.length) return null;
     for (const th of [0.9, 0.82, 0.74, 0.62, 0.5]) {

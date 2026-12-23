@@ -1,4 +1,4 @@
-import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=13";
+import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=14";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -7,7 +7,7 @@ const starN = (p) => p.star ?? starsOf(p.tv);
 const stars = (p) => { const n = starN(p); return "★".repeat(n) + "<i>" + "★".repeat(5 - n) + "</i>"; };
 const ord = (r) => (r === 1 ? "1st" : "2nd");
 let ctx = null;
-import { summarize, payPct, PAY_MARKS } from "./summary.js?v=13";
+import { summarize, payPct, PAY_MARKS } from "./summary.js?v=14";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -275,6 +275,8 @@ async function again() {
 // ---------- Share card (1080x1350) ----------
 const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 const FONT = '"Outfit", system-ui, sans-serif';
+const SITE_URL = "freigeist3.github.io/NBA-trade-randomizer";
+const HANDLE = ""; // Instagram handle such as "@yourpage"; shown on the share photo when set
 
 const rrect = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
 const fit = (g, txt, maxW, size, weight) => { let sz = size; g.font = `${weight} ${sz}px ${FONT}`; while (g.measureText(txt).width > maxW && sz > 14) { sz -= 1; g.font = `${weight} ${sz}px ${FONT}`; } };
@@ -357,7 +359,7 @@ async function renderCard() {
   await side(trade.aSends, trade.aPicks, XA); await side(trade.bSends, trade.bPicks, XB);
 
   // summary panel
-  const PX = 60, PY = 1010, PW = W - 120, PH = 270;
+  const PX = 60, PY = 1000, PW = W - 120, PH = 265;
   rrect(g, PX, PY, PW, PH, 28); g.fillStyle = "rgba(240,231,213,.65)"; g.fill();
   const IX = PX + 36, IW = PW - 72;
   g.textAlign = "left"; g.fillStyle = MUTE; g.font = `300 22px ${FONT}`; g.fillText(`${teamA.abbr} sends ${sm.shareA}%`, IX, PY + 50);
@@ -385,7 +387,8 @@ async function renderCard() {
     g.textAlign = "right"; g.fillStyle = INK; g.font = `400 21px ${FONT}`; g.fillText(`${money(pay.before)} ${pay.after > pay.before ? "↗" : "↘"} ${money(pay.after)}`, nx, y + 7);
   });
 
-  g.textAlign = "center"; g.fillStyle = INK; g.font = `600 30px ${FONT}`; g.fillText("Who won this trade?", W / 2, H - 38);
+  g.textAlign = "center"; g.fillStyle = INK; g.font = `600 30px ${FONT}`; g.fillText("Who won this trade?", W / 2, H - 50);
+  g.fillStyle = MUTE; g.font = `400 21px ${FONT}`; g.fillText([HANDLE, SITE_URL].filter(Boolean).join("  ·  "), W / 2, H - 17);
   return c;
 }
 
@@ -395,7 +398,7 @@ async function shareCard() {
   const name = `trade-${teamA.abbr}-${teamB.abbr}.png`;
   const file = new File([blob], name, { type: "image/png" });
   try {
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: "NBA Trade Randomizer" }); return; }
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: "NBA Trade Randomizer", text: `https://${SITE_URL}/` }); return; }
   } catch (e) { if (e?.name === "AbortError") return; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = name; a.click();

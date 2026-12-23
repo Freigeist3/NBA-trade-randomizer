@@ -2,7 +2,7 @@
 // Builds 30 fake teams (direct trade values), runs the engine on a sample of the 870 team pairs in both modes and
 // checks every generated trade with an independent verifier: roster size/waivers, salary matching,
 // aprons, pick ownership, the Stepien rule and the star gap.
-import { RULES, PICK_YEARS, makeState, buildContext, generateTrade, starsOf } from "../js/engine.js";
+import { RULES, PICK_YEARS, makeState, buildContext, generateTrade, starsOf, badPickForVet } from "../js/engine.js";
 
 let seed = 12345;
 const rng = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
@@ -93,7 +93,9 @@ for (let a = 0; a < 30; a++) {
       const e1 = verify(states[a], r.aSends, r.aPicks, r.bSends, r.bPicks, r.aWaives);
       const e2 = verify(states[b], r.bSends, r.bPicks, r.aSends, r.aPicks, r.bWaives);
       if (e1 || e2) { s.bad++; console.log("INVALID", mode, a, b, e1, e2); continue; }
+      if (badPickForVet(r.aPicks, r.bSends) || badPickForVet(r.bPicks, r.aSends)) { s.bad++; console.log("1st for old player", mode, a, b); continue; }
       s.ok++;
+      if ([...r.aSends, ...r.bSends].some((p) => starsOf(p.tv) >= 3)) s.head = (s.head || 0) + 1;
       s.ratioSum += r.ratio;
       if (r.aPicks.length + r.bPicks.length) s.picks++;
       s.shapes.add(`${r.aSends.length}v${r.bSends.length}`);
@@ -107,7 +109,7 @@ for (let a = 0; a < 30; a++) {
 console.log("Time:", Date.now() - t0, "ms");
 for (const m of ["balanced", "crazy"]) {
   const s = stats[m];
-  console.log(m, { generated: s.ok, notFound: s.none, ruleViolations: s.bad, avgBalance: (s.ratioSum / Math.max(1, s.ok)).toFixed(2), withPicks: s.picks, starGapViolations: s.starBad, shapes: [...s.shapes].sort().join(" ") });
+  console.log(m, { generated: s.ok, notFound: s.none, ruleViolations: s.bad, avgBalance: (s.ratioSum / Math.max(1, s.ok)).toFixed(2), withPicks: s.picks, withHeadliner: s.head, starGapViolations: s.starBad, shapes: [...s.shapes].sort().join(" ") });
 }
 const bal = stats.balanced;
 if (stats.balanced.bad || stats.crazy.bad || bal.starBad || bal.ok < 250 || bal.picks < 30 || bal.shapes.size < 6) { console.error("TEST FAILED"); process.exit(1); }
