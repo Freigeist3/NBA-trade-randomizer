@@ -1,8 +1,8 @@
-// Çalıştır: node tests/engine.test.mjs
-// Sahte (örnek) verilerle motoru 870 takım çiftinde, iki modda dener ve
-// üretilen her takasın kuralları bağımsız bir denetleyiciyle doğrular.
-import { RULES, makeState, generateTrade, starsOf } from "../js/engine.js";
-import { computeTradeValue } from "../js/value.js";
+// Run: node tests/engine.test.mjs
+// Builds 30 fake teams (direct trade values), runs the engine on a sample of the 870 team pairs in both modes and
+// checks every generated trade with an independent verifier: roster size/waivers, salary matching,
+// aprons, pick ownership, the Stepien rule and the star gap.
+import { RULES, PICK_YEARS, makeState, buildContext, generateTrade, starsOf } from "../js/engine.js";
 
 let seed = 12345;
 const rng = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
@@ -16,66 +16,80 @@ function fakeTeam(i) {
     if (k < 2) salary = rint(30, 55) * 1e6;
     else if (k < 6) salary = rint(8, 30) * 1e6;
     else salary = rint(1_400_000, 8_000_000);
-    const p = {
-      id: `${i}-${k}`,
-      name: `P${i}_${k}`,
-      age: rint(20, 36),
-      salary,
-      stats: { gp: 20, mpg: 30 - k, pts: Math.max(2, 28 - k * 2 + rint(-3, 3)), reb: rint(2, 9), ast: rint(1, 8), stl: 1, blk: 0.5 },
-    };
-    p.tv = computeTradeValue(p);
-    players.push(p);
+    players.push({ id: `${i}-${k}`, name: `P${i}_${k}`, age: rint(20, 36), salary, tv: Math.max(2, Math.round(85 - k * 6 + rint(-14, 14))) , noTrade: rng() < 0.03 });
   }
-  return { abbr: `T${i}`, players };
+  const w = rint(5, 25);
+  return { abbr: `T${i}`, w, l: 28 - w, players };
 }
 
 const teams = Array.from({ length: 30 }, (_, i) => fakeTeam(i));
-const states = teams.map(makeState);
+const league = { teams, starCuts: { 5: 85, 4: 68, 3: 53, 2: 32 } };
+const ctx = buildContext(league);
+const states = teams.map((t) => makeState(t, ctx));
 const payrolls = states.map((s) => Math.round(s.payroll / 1e6));
-console.log("Payroll aralığı (M$):", Math.min(...payrolls), "-", Math.max(...payrolls));
+console.log("Payroll range (M$):", Math.min(...payrolls), "-", Math.max(...payrolls));
 
-// Bağımsız denetleyici (motordan ayrı yazıldı)
-function verify(st, give, get) {
-  const out = give.reduce((s, p) => s + p.salary, 0);
-  const inn = get.reduce((s, p) => s + p.salary, 0);
+function verify(st, giveP, giveK, getP, getK, waives) {
+  const out = giveP.reduce((s, p) => s + p.salary, 0);
+  const inn = getP.reduce((s, p) => s + p.salary, 0);
   const after = st.payroll - out + inn;
-  const size = st.roster.length - give.length + get.length;
-  if (size > Math.max(15, st.roster.length) || size < 13) return "kadro";
+  const rosterNow = st.roster.length;
+  for (const p of giveP) if (!st.roster.includes(p) || p.noTrade) return "player not tradable/owned";
+  for (const k of giveK) if (k.team !== st.team.abbr) return "pick not owned";
+  if (giveK.length > 3 || getK.length > 3) return "too many picks";
+  const size = rosterNow - giveP.length + getP.length;
+  const need = Math.max(0, size - Math.max(15, rosterNow));
+  if (need !== waives.length) return "waive count";
+  if (waives.length > 2) return "too many waives";
+  for (const w of waives) if (giveP.includes(w) || w.salary > 4_500_000 || w.tv > 24 || !st.roster.includes(w)) return "bad waive";
+  if (size - waives.length < Math.min(13, rosterNow)) return "roster min";
   if (after > RULES.cap + RULES.cushion) {
     let max;
     if (out <= 9_100_000) max = 2 * out + 250_000;
     else if (out <= 35_200_000) max = out + 9_100_000;
     else max = 1.25 * out + 250_000;
-    if (inn > max) return "eşleştirme";
+    if (inn > max) return "matching";
   }
   if (after > RULES.apron1 && inn > out) return "apron1";
-  if (after > RULES.apron2 && give.length > 1) return "apron2-birleştirme";
+  if (after > RULES.apron2 && giveP.length > 1) return "apron2 aggregation";
+  // Stepien: no two consecutive drafts without a 1st
+  const has = (y) => (!giveK.some((k) => k.round === 1 && k.year === y)) || getK.some((k) => k.round === 1 && k.year === y);
+  for (let i = 0; i < PICK_YEARS.length - 1; i++) if (!has(PICK_YEARS[i]) && !has(PICK_YEARS[i + 1])) return "stepien";
+  if (!giveP.length && !giveK.length) return "empty side";
   return null;
 }
 
-const stats = { balanced: { ok: 0, none: 0, bad: 0, ratioSum: 0, starBad: 0 }, crazy: { ok: 0, none: 0, bad: 0, ratioSum: 0, starBad: 0 } };
+const mk = () => ({ ok: 0, none: 0, bad: 0, ratioSum: 0, starBad: 0, picks: 0, shapes: new Set() });
+const stats = { balanced: mk(), crazy: mk() };
 const t0 = Date.now();
 for (let a = 0; a < 30; a++) {
   for (let b = 0; b < 30; b++) {
     if (a === b) continue;
     for (const mode of ["balanced", "crazy"]) {
+      // sample to keep the run short: 1/3 of pairs in balanced mode, 1/9 in crazy mode
+      if ((a * 30 + b) % (mode === "balanced" ? 3 : 9) !== 0) continue;
       const r = generateTrade(states[a], states[b], mode, rng);
       const s = stats[mode];
       if (!r) { s.none++; continue; }
-      const e1 = verify(states[a], r.aSends, r.bSends);
-      const e2 = verify(states[b], r.bSends, r.aSends);
-      if (e1 || e2) { s.bad++; console.log("GEÇERSİZ", mode, a, b, e1, e2); continue; }
+      const e1 = verify(states[a], r.aSends, r.aPicks, r.bSends, r.bPicks, r.aWaives);
+      const e2 = verify(states[b], r.bSends, r.bPicks, r.aSends, r.aPicks, r.bWaives);
+      if (e1 || e2) { s.bad++; console.log("INVALID", mode, a, b, e1, e2); continue; }
       s.ok++;
       s.ratioSum += r.ratio;
-      const sa = starsOf(r.aSends[0].tv), sb = starsOf(r.bSends[0].tv);
-      if (mode === "balanced" && Math.abs(sa - sb) > 1) s.starBad++;
+      if (r.aPicks.length + r.bPicks.length) s.picks++;
+      s.shapes.add(`${r.aSends.length}v${r.bSends.length}`);
+      if (mode === "balanced") {
+        const best = (pl, pk) => Math.max(0, ...pl.map((p) => p.tv), ...pk.map((p) => p.tv));
+        if (Math.abs(starsOf(best(r.aSends, r.aPicks)) - starsOf(best(r.bSends, r.bPicks))) > 1) s.starBad++;
+      }
     }
   }
 }
-console.log("Süre:", Date.now() - t0, "ms");
+console.log("Time:", Date.now() - t0, "ms");
 for (const m of ["balanced", "crazy"]) {
   const s = stats[m];
-  console.log(m, { üretilen: s.ok, bulunamayan: s.none, kuralİhlali: s.bad, ortalamaDenge: (s.ratioSum / Math.max(1, s.ok)).toFixed(2), yıldızFarkıİhlali: s.starBad });
+  console.log(m, { generated: s.ok, notFound: s.none, ruleViolations: s.bad, avgBalance: (s.ratioSum / Math.max(1, s.ok)).toFixed(2), withPicks: s.picks, starGapViolations: s.starBad, shapes: [...s.shapes].sort().join(" ") });
 }
-if (stats.balanced.bad || stats.crazy.bad || stats.balanced.starBad) { console.error("TEST BAŞARISIZ"); process.exit(1); }
-console.log("TEST GEÇTİ");
+const bal = stats.balanced;
+if (stats.balanced.bad || stats.crazy.bad || bal.starBad || bal.ok < 250 || bal.picks < 30 || bal.shapes.size < 6) { console.error("TEST FAILED"); process.exit(1); }
+console.log("TEST PASSED");

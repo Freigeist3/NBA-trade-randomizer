@@ -3,7 +3,7 @@
 // Çalıştır: node scripts/fetch_data.mjs   (Node 20+)
 import fs from "node:fs/promises";
 import path from "node:path";
-import { computeTradeValue } from "../js/value.js";
+import { evaluate, assignStars } from "../js/value.js";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
@@ -192,18 +192,21 @@ async function main() {
   } catch (e) { debug.standingsError = e.message; }
   for (const t of teams) { const r = records[t.id]; if (r) { t.w = r.w; t.l = r.l; } }
 
-  // 4) Değerler + override'lar
+  // 4) Values (see js/value.js) + manual overrides + league-relative star ratings
   let overrides = {};
   try { overrides = JSON.parse(await fs.readFile(path.join(ROOT, "overrides.json"), "utf8")); } catch {}
   for (const t of teams) {
     for (const p of t.players) {
-      p.stats = stats.get(p.id) || null;
-      p.tv = computeTradeValue(p);
+      const e = evaluate({ ...p, yl: p.yearsLeft, cur: rawStats[p.id] ?? null, prev: rawPrev[p.id] ?? null, contract: contracts[`${t.abbr}|${norm(p.name)}`] ?? null });
+      p.tv = e.tv; p.ovr = e.ovr;
       const o = overrides[p.id] ?? overrides[p.name];
       if (o && typeof o.value === "number") p.tv = o.value;
       if (o && o.noTrade === true) p.noTrade = true;
     }
   }
+  const rated = teams.flatMap((t) => t.players).filter((p) => !p.salaryEst && p.salary >= 1_200_000);
+  const starCuts = assignStars(rated);
+  for (const t of teams) for (const p of t.players) if (p.star == null) p.star = 1;
 
   // 5) Sağlık kontrolü: bozuk veriyle siteyi ezme
   const total = teams.reduce((s, t) => s + t.players.length, 0);
@@ -225,11 +228,12 @@ async function main() {
   const out = {
     updated: new Date().toISOString(),
     season: year,
+    starCuts,
     teams: teams.map((t) => ({
       id: t.id, abbr: t.abbr, name: t.name, color: t.color, w: t.w ?? null, l: t.l ?? null,
       logo: `assets/logos/${t.abbr.toLowerCase()}.png`,
       players: t.players.map((p) => ({
-        id: p.id, name: p.name, pos: p.pos, age: p.age, salary: p.salary, salaryEst: p.salaryEst, tv: p.tv, noTrade: p.noTrade, yl: p.yearsLeft, exp: p.exp, dr: p.draft,
+        id: p.id, name: p.name, pos: p.pos, age: p.age, salary: p.salary, salaryEst: p.salaryEst, tv: p.tv, ovr: p.ovr, star: p.star, noTrade: p.noTrade, yl: p.yearsLeft, exp: p.exp, dr: p.draft,
         headshot: `assets/players/${p.id}.png`,
       })),
     })),

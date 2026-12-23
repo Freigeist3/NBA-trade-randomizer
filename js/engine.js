@@ -1,9 +1,14 @@
-// Takas motoru: cap/apron kurallarını denetler ve dengeli ya da crazy takas üretir.
-// Üretilen her takas, her iki takım için de kurallara uyar. Crazy mod sadece
-// DEĞER dengesini gevşetir, cap kurallarını değil.
+// Trade engine: checks cap/apron rules and builds balanced trades between two teams.
+// Every generated trade is legal for BOTH teams (salary matching, aprons, roster size, Stepien rule).
 //
-// Basitleştirmeler: pick takası yok, nakit yok, trade exception yok.
-// Payroll = kadrodaki oyuncu maaşları toplamı (dead money / cap hold dahil değil).
+// What a trade can contain (v2):
+//   - 0-3 players per side (1-for-1, 2-for-1, 1-for-3, ... or picks only for a player)
+//   - 0-3 future draft picks per side (own 1st/2nd round picks for the next four drafts)
+// Roster spots: a team that ends up with more than 15 players must waive its cheapest, least valuable
+// players (their salary stays on the books, so payroll does not change).
+//
+// Simplifications: each team owns exactly its own picks (no swaps/protections), no cash,
+// no trade exceptions. Payroll = sum of roster salaries (no dead money or cap holds).
 
 export const RULES = {
   cap: 165_000_000,
@@ -17,126 +22,298 @@ export const RULES = {
   tier2Add: 9_100_000,
   rosterMax: 15,
   rosterMin: 13,
-  minSalary: 1_200_000, // altı: two-way / 10 günlük, cap ve takasa dahil edilmez
+  minSalary: 1_200_000,        // below this: two-way / 10-day, not part of cap or trades
+  waiveMaxSalary: 4_500_000,   // a player can be waived to open a roster spot only if cheap and unimportant
+  waiveMaxTv: 24,
+  maxWaive: 2,
 };
 
-export const starsOf = (tv) => (tv >= 75 ? 5 : tv >= 55 ? 4 : tv >= 38 ? 3 : tv >= 22 ? 2 : 1);
+export const PICK_YEARS = [2027, 2028, 2029, 2030];
 
-const asset = (tv) => Math.pow(Math.max(tv, 0) / 100, 2.2) * 100;
-const W = [1, 0.5, 0.25, 0.15];
+// ---- stars (league relative; the data script sends the cut-offs) ----
+let CUTS = [32, 52.9, 68.6, 85.8]; // minimum trade value for 2, 3, 4, 5 stars
+export const starsOf = (tv) => (tv >= CUTS[3] ? 5 : tv >= CUTS[2] ? 4 : tv >= CUTS[1] ? 3 : tv >= CUTS[0] ? 2 : 1);
 
-export function makeState(team) {
-  // Maaşı tahmini olan (ESPN/BBR'de sözleşmesi bulunamayan: çoğunlukla two-way/rookie) oyuncular kadro ve takas dışı.
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const _ac = new Map();
+const asset = (tv) => {
+  let v = _ac.get(tv);
+  if (v === undefined) { v = Math.pow(Math.max(tv, 0) / 100, 2.4) * 100; _ac.set(tv, v); }
+  return v;
+};
+const W = [1, 0.5, 0.25, 0.15, 0.1];
+
+// ---- league context: team strength, stage (contender / rebuilder), projected draft slots ----
+export function buildContext(league) {
+  if (league.starCuts) CUTS = [league.starCuts[2], league.starCuts[3], league.starCuts[4], league.starCuts[5]]; // keys: star level -> minimum tv
+  const raw = league.teams.map((t) => {
+    const tvs = t.players.filter((p) => !p.salaryEst && p.salary >= RULES.minSalary).map((p) => p.tv).sort((a, b) => b - a).slice(0, 9);
+    const wts = [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+    const talent = tvs.reduce((s, v, i) => s + v * wts[i], 0);
+    const g = (t.w ?? 0) + (t.l ?? 0);
+    return { abbr: t.abbr, talent, pct: g > 0 ? t.w / g : null, g };
+  });
+  const z = (key, rows) => {
+    const xs = rows.map((r) => r[key]);
+    const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const sd = Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length) || 1;
+    return (r) => (r[key] - m) / sd;
+  };
+  const zT = z("talent", raw);
+  const withRec = raw.filter((r) => r.pct != null);
+  const zR = withRec.length >= 20 ? z("pct", withRec) : null;
+  raw.forEach((r) => {
+    const wr = zR && r.pct != null ? clamp((r.g - 10) / 40, 0, 1) * 0.6 : 0;
+    r.strength = (1 - wr) * zT(r) + wr * (zR ? zR(r) : 0);
+  });
+  const order = [...raw].sort((a, b) => a.strength - b.strength); // worst first
+  const info = {};
+  order.forEach((r, i) => {
+    const rankW = i + 1; // 1 = weakest team
+    info[r.abbr] = { rankW, stage: rankW <= 10 ? "R" : rankW >= 21 ? "C" : "M", slot: 3.6 + ((rankW - 1) * 26) / 29 };
+  });
+  return { info };
+}
+
+// Estimated trade value of a draft pick (same 0-100 scale as players). Future years regress toward mid-round.
+export function pickTv(round, year, slot) {
+  const ahead = Math.max(0, year - PICK_YEARS[0]);
+  const s = 15.5 + (slot - 15.5) * Math.pow(0.78, ahead);
+  if (round === 1) return Math.round((24 + 44 * Math.exp(-(s - 1) / 10)) * 10) / 10;
+  return Math.round((10 + (6 * (30 - clamp(s, 1, 30))) / 29) * 10) / 10;
+}
+
+export function makeState(team, ctx) {
+  // Players whose salary is only an estimate (no contract found: mostly two-way / rookies) are left out.
   const roster = team.players.filter((p) => p.salary >= RULES.minSalary && !p.salaryEst);
   const payroll = roster.reduce((s, p) => s + p.salary, 0);
   const pool = roster.filter((p) => !p.noTrade);
-  return { team, roster, payroll, pool };
+  const waivable = roster.filter((p) => p.salary <= RULES.waiveMaxSalary && p.tv <= RULES.waiveMaxTv).sort((a, b) => a.tv - b.tv || a.salary - b.salary);
+  const inf = ctx?.info?.[team.abbr];
+  const picks = inf
+    ? PICK_YEARS.flatMap((year) => [1, 2].map((round) => ({ kind: "pick", id: `${team.abbr}-${year}-${round}`, team: team.abbr, year, round, tv: pickTv(round, year, inf.slot), salary: 0 })))
+    : [];
+  return { team, roster, payroll, pool, picks, waivable, stage: inf?.stage ?? "M" };
 }
 
-function pack(ps) {
-  const sorted = [...ps].sort((a, b) => b.tv - a.tv);
-  let value = 0;
-  sorted.forEach((p, i) => (value += (W[i] ?? 0.1) * asset(p.tv)));
+// ---- packages ----
+function valueOf(items) {
+  const tvs = items.map((i) => i.tv).sort((a, b) => b - a);
+  let v = 0;
+  tvs.forEach((tv, i) => (v += (W[i] ?? 0.1) * asset(tv)));
+  return v;
+}
+
+// How a team sees an asset: contenders like veterans, rebuilders like youth and picks.
+function mult(item, stage) {
+  if (stage === "M") return 1;
+  if (item.kind === "pick") return stage === "C" ? 0.9 : 1.12;
+  const age = item.age ?? 27;
+  if (stage === "C") return age >= 29 ? 1.08 : age <= 23 ? 0.95 : 1;
+  return age >= 29 ? 0.88 : age <= 23 ? 1.07 : 1;
+}
+const perceived = (items, stage) => valueOf(items.map((i) => ({ tv: i.tv * mult(i, stage) })));
+
+function pack(players, picks = []) {
+  const items = [...players, ...picks].sort((a, b) => b.tv - a.tv);
   return {
-    players: sorted,
-    n: ps.length,
-    sal: ps.reduce((s, p) => s + p.salary, 0),
-    maxSal: Math.max(...ps.map((p) => p.salary)),
-    best: sorted[0].tv,
-    bestStars: starsOf(sorted[0].tv),
-    value,
+    players: [...players].sort((a, b) => b.tv - a.tv),
+    picks,
+    items,
+    as: items.map((i) => asset(i.tv)),
+    n: players.length,
+    sal: players.reduce((s, p) => s + p.salary, 0),
+    best: items.length ? items[0].tv : 0,
+    value: valueOf(items),
   };
 }
 
-function buildPackages(pool, maxK) {
-  const out = [];
+// weighted value of two descending asset lists merged, without allocating
+function mergedValue(x, y) {
+  let i = 0, j = 0, v = 0, k = 0;
+  while (i < x.length || j < y.length) {
+    const a = j >= y.length || (i < x.length && x[i] >= y[j]) ? x[i++] : y[j++];
+    v += (W[k] ?? 0.1) * a; k++;
+  }
+  return v;
+}
+
+function playerPackages(pool, maxK) {
+  const out = [pack([])];
   const rec = (start, picked) => {
-    if (picked.length) out.push(pack(picked));
+    if (picked.length) out.push(pack([...picked]));
     if (picked.length === maxK) return;
-    for (let i = start; i < pool.length; i++) {
-      picked.push(pool[i]);
-      rec(i + 1, picked);
-      picked.pop();
-    }
+    for (let i = start; i < pool.length; i++) { picked.push(pool[i]); rec(i + 1, picked); picked.pop(); }
   };
   rec(0, []);
   return out;
 }
 
-// Bir takımın (st) verdiği paket `out`, aldığı paket `inn` için kurallara uyuyor mu?
-export function sideOk(st, out, inn) {
-  const R = RULES;
-  const after = st.payroll - out.sal + inn.sal;
-  const size = st.roster.length - out.n + inn.n;
-  if (size > Math.max(R.rosterMax, st.roster.length)) return false;
-  if (size < R.rosterMin) return false;
-  if (after > R.cap + R.cushion) {
-    const maxIn =
-      out.sal <= R.tier1Out
-        ? 2 * out.sal + R.tier1Add
-        : out.sal <= R.tier2Out
-        ? out.sal + R.tier2Add
-        : 1.25 * out.sal + R.tier1Add;
-    if (inn.sal > maxIn) return false;
-  }
-  if (after > R.apron1 && inn.sal > out.sal) return false;
-  if (after > R.apron2 && out.n > 1) return false; // 2. apron üstü: maaş birleştirme yok
+// Pick bundles a team may add: up to 2 firsts + 2 seconds, at most 3 picks, Stepien-legal.
+function pickBundles(st) {
+  const out = [];
+  const ps = st.picks;
+  const rec = (start, picked) => {
+    if (picked.length) {
+      const firsts = picked.filter((p) => p.round === 1).length;
+      if (firsts <= 2 && picked.length - firsts <= 2 && stepienOk(st, picked, [])) out.push(picked.slice());
+    }
+    if (picked.length === 3) return;
+    for (let i = start; i < ps.length; i++) { picked.push(ps[i]); rec(i + 1, picked); picked.pop(); }
+  };
+  rec(0, []);
+  const withV = out.map((bd) => ({ bd, v: valueOf(bd), as: bd.map((i) => asset(i.tv)).sort((a, b) => b - a) })).sort((a, b) => a.v - b.v);
+  return withV;
+}
+
+// Stepien rule: a team may not be left without a 1st-round pick in two consecutive drafts.
+export function stepienOk(st, outPicks, inPicks) {
+  const own = new Set(st.picks.filter((p) => p.round === 1).map((p) => p.year));
+  const gone = new Set(outPicks.filter((p) => p.round === 1).map((p) => p.year));
+  const got = new Set(inPicks.filter((p) => p.round === 1).map((p) => p.year));
+  const has = (y) => (own.has(y) && !gone.has(y)) || got.has(y);
+  for (let i = 0; i < PICK_YEARS.length - 1; i++) if (!has(PICK_YEARS[i]) && !has(PICK_YEARS[i + 1])) return false;
   return true;
 }
 
-const pick = (arr, weightFn, rng) => {
+// Does team `st` pass the rules when it gives `out` and gets `inn`? Returns { ok, waive }.
+export function sideCheck(st, out, inn) {
+  const R = RULES;
+  const after = st.payroll - out.sal + inn.sal;
+  const size = st.roster.length - out.n + inn.n;
+  const waive = [];
+  const maxSize = Math.max(R.rosterMax, st.roster.length);
+  if (size > maxSize) {
+    const need = size - maxSize;
+    if (need > R.maxWaive) return { ok: false };
+    for (const w of st.waivable) {
+      if (!out.players.includes(w)) waive.push(w);
+      if (waive.length === need) break;
+    }
+    if (waive.length < need) return { ok: false };
+  }
+  if (size < Math.min(R.rosterMin, st.roster.length)) return { ok: false };
+  if (after > R.cap + R.cushion) {
+    const maxIn =
+      out.sal <= R.tier1Out ? 2 * out.sal + R.tier1Add : out.sal <= R.tier2Out ? out.sal + R.tier2Add : 1.25 * out.sal + R.tier1Add;
+    if (inn.sal > maxIn) return { ok: false };
+  }
+  if (after > R.apron1 && inn.sal > out.sal) return { ok: false };
+  if (after > R.apron2 && out.n > 1) return { ok: false }; // above the 2nd apron: no salary aggregation
+  return { ok: true, waive };
+}
+export const sideOk = (st, out, inn) => sideCheck(st, out, inn).ok;
+
+const pickWeighted = (arr, weightFn, rng) => {
   let total = 0;
   const ws = arr.map((c) => (total += weightFn(c)));
   const r = rng() * total;
   return arr[ws.findIndex((w) => w >= r)] ?? arr[arr.length - 1];
 };
 
+const structW = (nA, nB, hasPicks) => (1 / (1 + 0.3 * (nA + nB - 2))) * (hasPicks ? 0.8 : 1);
+
 export function generateTrade(stA, stB, mode = "balanced", rng = Math.random) {
-  const pa = buildPackages(stA.pool, 3);
-  const pb = buildPackages(stB.pool, 3);
-  const keepAll = mode === "crazy";
+  const crazy = mode === "crazy";
+  const pa = playerPackages(stA.pool, 3);
+  const pb = playerPackages(stB.pool, 3).sort((x, y) => x.value - y.value);
+  const minR = crazy ? 0.15 : 0.3;
+  const bundlesA = pickBundles(stA), bundlesB = pickBundles(stB);
   const cands = [];
-  for (let i = 0; i < pa.length; i++) {
-    const A = pa[i];
-    for (let j = 0; j < pb.length; j++) {
-      const B = pb[j];
-      const lo = Math.min(A.value, B.value), hi = Math.max(A.value, B.value);
-      const ratio = hi > 0 ? lo / hi : 1;
-      if (!keepAll && ratio < 0.5) continue;
-      if (!sideOk(stA, A, B) || !sideOk(stB, B, A)) continue;
-      cands.push({ A, B, ratio, meaningful: Math.max(A.best, B.best) >= (keepAll ? 40 : 45) });
+
+  const consider = (A, B, ratio) => {
+    const ca = sideCheck(stA, A, B), cb = sideCheck(stB, B, A);
+    if (!ca.ok || !cb.ok) return;
+    const gainA = perceived(B.items, stA.stage) / Math.max(perceived(A.items, stA.stage), 1e-6);
+    const gainB = perceived(A.items, stB.stage) / Math.max(perceived(B.items, stB.stage), 1e-6);
+    cands.push({ A, B, ratio, winwin: Math.min(gainA, gainB), waiveA: ca.waive, waiveB: cb.waive });
+  };
+
+  const lowerBound = (v) => { let l = 0, h = pb.length; while (l < h) { const m = (l + h) >> 1; if (pb[m].value < v) l = m + 1; else h = m; } return l; };
+  for (const A0 of pa) {
+    const from = lowerBound(A0.value * minR - 1e-9);
+    for (let bi = from; bi < pb.length; bi++) {
+      const B0 = pb[bi];
+      if (B0.value > A0.value / minR + 1e-9) break;
+      if (!A0.n && !B0.n) continue;
+      // cheap rule screen on players only, picks do not change salaries or roster counts
+      const hi = Math.max(A0.value, B0.value), lo = Math.min(A0.value, B0.value);
+      const r0 = hi > 0 ? lo / hi : 1;
+      if (!sideCheck(stA, A0, B0).ok || !sideCheck(stB, B0, A0).ok) continue;
+      if (r0 >= (crazy ? 0.2 : 0.55)) consider(A0, B0, r0);
+      // let the weaker side add picks to close the gap
+      if (r0 < 0.93 && hi > 0) {
+        const aLow = A0.value < B0.value;
+        const bundles = aLow ? bundlesA : bundlesB;
+        const base = aLow ? A0 : B0;
+        let best = null, bestScore = Infinity;
+        const need = hi - base.value;
+        // bundles are sorted by value: only try the few closest to what is missing
+        let lo2 = 0, hi2 = bundles.length;
+        while (lo2 < hi2) { const m = (lo2 + hi2) >> 1; if (bundles[m].v < need) lo2 = m + 1; else hi2 = m; }
+        for (let j = Math.max(0, lo2 - 4); j < Math.min(bundles.length, lo2 + 4); j++) {
+          const { bd, as } = bundles[j];
+          const v = mergedValue(base.as, as);
+          if (v > hi * 1.08) continue;
+          const score = Math.abs(hi - v) + 0.03 * hi * bd.length;
+          if (score < bestScore) { bestScore = score; best = { bd, v }; }
+        }
+        if (best) {
+          const r = Math.min(best.v, hi) / Math.max(best.v, hi);
+          if (r >= (crazy ? 0.2 : 0.7)) {
+            const filled = pack(base.players, best.bd);
+            aLow ? consider(filled, B0, r) : consider(A0, filled, r);
+          }
+        }
+      }
     }
   }
   if (!cands.length) return null;
 
-  let chosen;
-  if (mode === "balanced") {
-    const starOK = (c) => Math.abs(c.A.bestStars - c.B.bestStars) <= 1;
-    let pool = cands.filter((c) => c.meaningful && starOK(c));
-    if (!pool.length) pool = cands.filter(starOK);
+  const starGap = (c) => Math.abs(starsOf(c.A.best) - starsOf(c.B.best));
+  const meaningful = (c) => Math.max(c.A.best, c.B.best) >= (crazy ? 40 : 45) && Math.min(c.A.best, c.B.best) >= (crazy ? 0 : 24);
+
+  let pool;
+  if (!crazy) {
+    pool = cands.filter((c) => meaningful(c) && starGap(c) <= 1 && c.winwin >= 0.78);
+    if (!pool.length) pool = cands.filter((c) => starGap(c) <= 1 && c.winwin >= 0.7);
     if (!pool.length) return null;
-    for (const th of [0.88, 0.78, 0.65, 0.5]) {
+    for (const th of [0.9, 0.82, 0.74, 0.62, 0.5]) {
       const list = pool.filter((c) => c.ratio >= th);
-      if (list.length >= 6 || (th === 0.5 && list.length)) {
-        chosen = pick(list, (c) => Math.pow(c.A.value + c.B.value + 1, 0.7) * c.ratio * c.ratio, rng);
-        break;
-      }
+      if (list.length >= 15 || (th === 0.5 && list.length)) { pool = list; break; }
     }
   } else {
-    let pool = cands.filter((c) => c.meaningful);
+    pool = cands.filter((c) => meaningful(c));
     if (!pool.length) pool = cands;
     const wild = pool.filter((c) => c.ratio < 0.55);
     if (wild.length && rng() < 0.5) pool = wild;
-    chosen = pool[Math.floor(rng() * pool.length)];
   }
-  if (!chosen) return null;
+
+  // 1) pick the trade shape (1-for-1, 2-for-1, ... with or without picks), favouring simpler shapes
+  const shapes = new Map();
+  for (const c of pool) {
+    const key = `${c.A.n}-${c.B.n}-${c.A.picks.length + c.B.picks.length > 0 ? 1 : 0}`;
+    if (!shapes.has(key)) shapes.set(key, []);
+    shapes.get(key).push(c);
+  }
+  const keys = [...shapes.keys()];
+  const shapeKey = pickWeighted(keys, (k) => { const [a, b, p] = k.split("-").map(Number); return structW(a, b, p); }, rng);
+  // 2) inside that shape: prefer balanced, win-win, meaningful trades
+  const list = shapes.get(shapeKey);
+  const chosen = crazy ? list[Math.floor(rng() * list.length)]
+    : pickWeighted(list, (c) => Math.pow(c.A.value + c.B.value + 3, 0.45) * Math.pow(c.ratio, 3) * Math.pow(clamp(c.winwin, 0.5, 1.2), 3), rng);
 
   const { A, B, ratio } = chosen;
   return {
     mode,
     ratio,
+    winwin: chosen.winwin,
     aSends: A.players,
     bSends: B.players,
+    aPicks: A.picks,
+    bPicks: B.picks,
+    aWaives: chosen.waiveA,
+    bWaives: chosen.waiveB,
     payroll: {
       a: { before: stA.payroll, after: stA.payroll - A.sal + B.sal },
       b: { before: stB.payroll, after: stB.payroll - B.sal + A.sal },

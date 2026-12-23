@@ -1,9 +1,12 @@
-import { makeState, generateTrade, starsOf } from "./engine.js?v=9";
+import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=10";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
 const money = (n) => "$" + (n / 1e6).toFixed(1) + "M";
-const stars = (tv) => { const n = starsOf(tv); return "★".repeat(n) + "<i>" + "★".repeat(5 - n) + "</i>"; };
+const starN = (p) => p.star ?? starsOf(p.tv);
+const stars = (p) => { const n = starN(p); return "★".repeat(n) + "<i>" + "★".repeat(5 - n) + "</i>"; };
+const ord = (r) => (r === 1 ? "1st" : "2nd");
+let ctx = null;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -158,26 +161,32 @@ function phHtml(p) {
   const ini = p.name.split(" ").map((w) => w[0]).slice(0, 2).join("");
   return `<img class="ph" src="${p.headshot}" alt="" onerror="this.outerHTML='<div class=&quot;ph&quot;>${ini}</div>'">`;
 }
-function col(side, team, list) {
-  return `<div class="col ${side}">
-    <div class="chead"><small>${team.abbr} sends</small><span>${team.name}</span></div>
-    ${list.map((p, i) => `<div class="pl" style="--i:${i}">${phHtml(p)}<div>
+function col(side, team, list, picks, waives) {
+  const n = list.length;
+  const pl = list.map((p, i) => `<div class="pl" style="--i:${i}">${phHtml(p)}<div>
       <div class="nm">${p.name}</div>
       <div class="meta">${p.pos || ""} · age ${p.age ?? "?"} · ${money(p.salary)}</div>
-      <div class="stars">${stars(p.tv)}</div></div></div>`).join("")}
+      <div class="stars">${stars(p)}</div></div></div>`).join("");
+  const pk = picks.map((k, i) => `<div class="pl pick" style="--i:${n + i}"><div class="ph pk">${k.year}</div><div>
+      <div class="nm">${k.year} ${ord(k.round)}-round pick</div>
+      <div class="meta">${k.team} own pick</div></div></div>`).join("");
+  const wv = waives.length ? `<div class="waive">Would waive ${waives.map((w) => w.name).join(" and ")} to open a roster spot</div>` : "";
+  return `<div class="col ${side}">
+    <div class="chead"><small>${team.abbr} sends</small><span>${team.name}</span></div>
+    ${pl}${pk}${wv}
   </div>`;
 }
 function tagText(t) {
   return `<b>Balanced trade</b> · value balance ${Math.round(t.ratio * 100)}%`;
 }
 function renderResult() {
-  $("#result").innerHTML = col("left", teamA, trade.aSends) + col("right", teamB, trade.bSends);
+  $("#result").innerHTML = col("left", teamA, trade.aSends, trade.aPicks, trade.aWaives) + col("right", teamB, trade.bSends, trade.bPicks, trade.bWaives);
   $("#tag").innerHTML = `${tagText(trade)}<br>${teamA.abbr} payroll ${money(trade.payroll.a.before)} → ${money(trade.payroll.a.after)} · ${teamB.abbr} payroll ${money(trade.payroll.b.before)} → ${money(trade.payroll.b.after)}`;
   // restart animations
   for (const el of [$("#tag"), document.querySelector(".actions")]) { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
 }
 
-const makeTrade = () => generateTrade(makeState(teamA), makeState(teamB), mode);
+const makeTrade = () => generateTrade(makeState(teamA, ctx), makeState(teamB, ctx), mode);
 
 async function collapse() {
   if (!hasResult) return;
@@ -275,23 +284,31 @@ async function downloadCard() {
   g.fillStyle = INK; g.font = `600 32px ${FONT}`;
   g.fillText(teamA.name, 270, 540); g.fillText(teamB.name, W - 270, 540);
 
-  async function side(list, cx) {
+  async function side(list, picks, cx) {
+    const total = list.length * 226 + picks.length * 120;
+    const sc = Math.min(1, 700 / Math.max(total, 1));
     let y = 585;
     for (const p of list) {
       const im = await loadImg(p.headshot);
-      const R = 50;
+      const R = 50 * sc;
       g.save(); g.beginPath(); g.arc(cx, y + R, R, 0, Math.PI * 2); g.clip();
       g.fillStyle = "#f0e7d5"; g.fillRect(cx - R, y, 2 * R, 2 * R);
       if (im) { const r = Math.max(1, im.width / im.height); g.drawImage(im, cx - R * r, y, 2 * R * r, 2 * R); }
       g.restore();
-      g.fillStyle = INK; g.font = `600 30px ${FONT}`; g.fillText(p.name, cx, y + 2 * R + 38);
-      const n = starsOf(p.tv);
-      g.fillStyle = "#d48f00"; g.font = `26px ${FONT}`; g.fillText("★".repeat(n), cx - 0, y + 2 * R + 70);
-      g.fillStyle = MUTE; g.font = `300 24px ${FONT}`; g.fillText(money(p.salary), cx, y + 2 * R + 98);
-      y += 226;
+      g.fillStyle = INK; g.font = `600 ${Math.round(30 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText(p.name, cx, y + 2 * R + 36 * sc + 4);
+      g.fillStyle = "#d48f00"; g.font = `${Math.round(26 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText("★".repeat(starN(p)), cx, y + 2 * R + 68 * sc + 4);
+      g.fillStyle = MUTE; g.font = `300 ${Math.round(24 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText(money(p.salary), cx, y + 2 * R + 96 * sc + 4);
+      y += 226 * sc;
+    }
+    for (const k of picks) {
+      const h = 96 * Math.max(sc, 0.75), w = 400;
+      g.fillStyle = "#f0e7d5"; g.beginPath(); g.roundRect(cx - w / 2, y, w, h, 18); g.fill();
+      g.fillStyle = INK; g.font = `600 ${Math.round(30 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText(`${k.year} ${ord(k.round)}-round pick`, cx, y + h * 0.48);
+      g.fillStyle = MUTE; g.font = `300 ${Math.round(22 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText(`${k.team} own pick`, cx, y + h * 0.82);
+      y += 120 * sc;
     }
   }
-  await side(trade.aSends, 270); await side(trade.bSends, W - 270);
+  await side(trade.aSends, trade.aPicks, 270); await side(trade.bSends, trade.bPicks, W - 270);
 
   g.fillStyle = MUTE; g.font = `300 26px ${FONT}`;
   g.fillText("Who won this trade?", W / 2, H - 40);
@@ -314,6 +331,7 @@ async function init() {
     $("#spin").disabled = true;
     return;
   }
+  ctx = buildContext(league);
   order = [...league.teams].sort(() => Math.random() - 0.5);
   wheelA = new Wheel($("#reelA"), order);
   wheelB = new Wheel($("#reelB"), order);
