@@ -1,3 +1,475 @@
 {
-  "_ornek": "Bir oyuncunun değerini elle düzeltmek için ESPN id'sini ya da tam adını anahtar yap: \"3945274\": { \"value\": 97 }  (0-100). Takas dışı bırakmak için { \"noTrade\": true }. Bu satırı silebilirsin."
+ "_ornek": "Bir oyuncunun değerini elle düzeltmek için ESPN id'sini ya da tam adını anahtar yap: \"3945274\": { \"value\": 97 }  (0-100). Takas dışı bırakmak için { \"noTrade\": true }. Bu satırı silebilirsin.",
+ "_aciklama_rating": "rating: oyuncunun şu anki seviyesi (0-100), elle tahmin. Yıldız bundan çıkar (87+ 5, 77+ 4, 63+ 3, 46+ 2) ve istatistikle %75/%25 karıştırılır. Beğenmediğin sayıyı değiştirip kaydet.",
+ "Nikola Jokic": {
+  "rating": 99
+ },
+ "Victor Wembanyama": {
+  "rating": 99
+ },
+ "Shai Gilgeous-Alexander": {
+  "rating": 98
+ },
+ "Luka Doncic": {
+  "rating": 97
+ },
+ "Giannis Antetokounmpo": {
+  "rating": 96
+ },
+ "Anthony Edwards": {
+  "rating": 92
+ },
+ "Cade Cunningham": {
+  "rating": 91
+ },
+ "Stephen Curry": {
+  "rating": 91
+ },
+ "Jayson Tatum": {
+  "rating": 89
+ },
+ "Jalen Brunson": {
+  "rating": 89
+ },
+ "Tyrese Maxey": {
+  "rating": 89
+ },
+ "Cooper Flagg": {
+  "rating": 88
+ },
+ "Donovan Mitchell": {
+  "rating": 87
+ },
+ "Devin Booker": {
+  "rating": 85
+ },
+ "Tyrese Haliburton": {
+  "rating": 85
+ },
+ "Kevin Durant": {
+  "rating": 84
+ },
+ "Kawhi Leonard": {
+  "rating": 84
+ },
+ "Jalen Johnson": {
+  "rating": 84
+ },
+ "Anthony Davis": {
+  "rating": 84
+ },
+ "Karl-Anthony Towns": {
+  "rating": 84
+ },
+ "Evan Mobley": {
+  "rating": 83
+ },
+ "Chet Holmgren": {
+  "rating": 83
+ },
+ "Jaylen Brown": {
+  "rating": 83
+ },
+ "Jamal Murray": {
+  "rating": 83
+ },
+ "Scottie Barnes": {
+  "rating": 83
+ },
+ "Alperen Sengun": {
+  "rating": 82
+ },
+ "Jalen Williams": {
+  "rating": 82
+ },
+ "Joel Embiid": {
+  "rating": 81
+ },
+ "Deni Avdija": {
+  "rating": 80
+ },
+ "Bam Adebayo": {
+  "rating": 80
+ },
+ "Paolo Banchero": {
+  "rating": 80
+ },
+ "LeBron James": {
+  "rating": 80
+ },
+ "James Harden": {
+  "rating": 80
+ },
+ "Franz Wagner": {
+  "rating": 79
+ },
+ "Pascal Siakam": {
+  "rating": 79
+ },
+ "Amen Thompson": {
+  "rating": 79
+ },
+ "Austin Reaves": {
+  "rating": 79
+ },
+ "Stephon Castle": {
+  "rating": 78
+ },
+ "Trae Young": {
+  "rating": 78
+ },
+ "LaMelo Ball": {
+  "rating": 77
+ },
+ "Kyrie Irving": {
+  "rating": 77
+ },
+ "Zion Williamson": {
+  "rating": 76
+ },
+ "Jalen Duren": {
+  "rating": 76
+ },
+ "De'Aaron Fox": {
+  "rating": 76
+ },
+ "Lauri Markkanen": {
+  "rating": 75
+ },
+ "Derrick White": {
+  "rating": 75
+ },
+ "Jaren Jackson Jr.": {
+  "rating": 75
+ },
+ "OG Anunoby": {
+  "rating": 74
+ },
+ "Trey Murphy III": {
+  "rating": 74
+ },
+ "Ja Morant": {
+  "rating": 74
+ },
+ "Darius Garland": {
+  "rating": 73
+ },
+ "Tyler Herro": {
+  "rating": 72
+ },
+ "Jimmy Butler III": {
+  "rating": 72
+ },
+ "Domantas Sabonis": {
+  "rating": 72
+ },
+ "Brandon Ingram": {
+  "rating": 72
+ },
+ "Desmond Bane": {
+  "rating": 72
+ },
+ "Keyonte George": {
+  "rating": 72
+ },
+ "Kon Knueppel": {
+  "rating": 72
+ },
+ "Mikal Bridges": {
+  "rating": 71
+ },
+ "Dyson Daniels": {
+  "rating": 71
+ },
+ "Michael Porter Jr.": {
+  "rating": 71
+ },
+ "Jarrett Allen": {
+  "rating": 70
+ },
+ "Julius Randle": {
+  "rating": 70
+ },
+ "Josh Giddey": {
+  "rating": 70
+ },
+ "Nickeil Alexander-Walker": {
+  "rating": 70
+ },
+ "Walker Kessler": {
+  "rating": 70
+ },
+ "Damian Lillard": {
+  "rating": 70
+ },
+ "Jaden McDaniels": {
+  "rating": 69
+ },
+ "Ivica Zubac": {
+  "rating": 69
+ },
+ "Brandon Miller": {
+  "rating": 69
+ },
+ "Rudy Gobert": {
+  "rating": 68
+ },
+ "Aaron Gordon": {
+  "rating": 68
+ },
+ "Ausar Thompson": {
+  "rating": 68
+ },
+ "Dylan Harper": {
+  "rating": 68
+ },
+ "Payton Pritchard": {
+  "rating": 68
+ },
+ "Donovan Clingan": {
+  "rating": 68
+ },
+ "Cameron Boozer": {
+  "rating": 68
+ },
+ "Isaiah Hartenstein": {
+  "rating": 67
+ },
+ "Kristaps Porzingis": {
+  "rating": 67
+ },
+ "Jalen Suggs": {
+  "rating": 67
+ },
+ "VJ Edgecombe": {
+  "rating": 67
+ },
+ "Paul George": {
+  "rating": 67
+ },
+ "Norman Powell": {
+  "rating": 67
+ },
+ "Immanuel Quickley": {
+  "rating": 66
+ },
+ "Andrew Nembhard": {
+  "rating": 66
+ },
+ "Coby White": {
+  "rating": 66
+ },
+ "Zach LaVine": {
+  "rating": 66
+ },
+ "Dejounte Murray": {
+  "rating": 66
+ },
+ "Onyeka Okongwu": {
+  "rating": 66
+ },
+ "AJ Dybantsa": {
+  "rating": 66
+ },
+ "Darryn Peterson": {
+  "rating": 66
+ },
+ "Darius Acuff Jr.": {
+  "rating": 66
+ },
+ "RJ Barrett": {
+  "rating": 64
+ },
+ "Shaedon Sharpe": {
+  "rating": 64
+ },
+ "Alex Sarr": {
+  "rating": 65
+ },
+ "Jabari Smith Jr.": {
+  "rating": 68
+ },
+ "Fred VanVleet": {
+  "rating": 63
+ },
+ "Jrue Holiday": {
+  "rating": 63
+ },
+ "Josh Hart": {
+  "rating": 63
+ },
+ "Miles Bridges": {
+  "rating": 62
+ },
+ "Myles Turner": {
+  "rating": 62
+ },
+ "Naz Reid": {
+  "rating": 62
+ },
+ "Jalen Green": {
+  "rating": 62
+ },
+ "Toumani Camara": {
+  "rating": 62
+ },
+ "Matas Buzelis": {
+  "rating": 62
+ },
+ "Cedric Coward": {
+  "rating": 62
+ },
+ "Ajay Mitchell": {
+  "rating": 62
+ },
+ "Ty Jerome": {
+  "rating": 62
+ },
+ "Cameron Johnson": {
+  "rating": 61
+ },
+ "Jared McCain": {
+  "rating": 55
+ },
+ "CJ McCollum": {
+  "rating": 60
+ },
+ "Draymond Green": {
+  "rating": 60
+ },
+ "Devin Vassell": {
+  "rating": 60
+ },
+ "Kevin Porter Jr.": {
+  "rating": 60
+ },
+ "Cason Wallace": {
+  "rating": 60
+ },
+ "Kel'el Ware": {
+  "rating": 60
+ },
+ "Tari Eason": {
+  "rating": 58
+ },
+ "DeMar DeRozan": {
+  "rating": 58
+ },
+ "Reed Sheppard": {
+  "rating": 58
+ },
+ "Nic Claxton": {
+  "rating": 58
+ },
+ "Mark Williams": {
+  "rating": 58
+ },
+ "Bennedict Mathurin": {
+  "rating": 58
+ },
+ "Jonathan Kuminga": {
+  "rating": 58
+ },
+ "Andrew Wiggins": {
+  "rating": 58
+ },
+ "Jakob Poeltl": {
+  "rating": 58
+ },
+ "Jaime Jaquez Jr.": {
+  "rating": 58
+ },
+ "Ayo Dosunmu": {
+  "rating": 58
+ },
+ "Caleb Wilson": {
+  "rating": 58
+ },
+ "Ryan Rollins": {
+  "rating": 58
+ },
+ "Brandin Podziemski": {
+  "rating": 58
+ },
+ "Keegan Murray": {
+  "rating": 58
+ },
+ "P.J. Washington": {
+  "rating": 58
+ },
+ "Christian Braun": {
+  "rating": 58
+ },
+ "Herbert Jones": {
+  "rating": 58
+ },
+ "Wendell Carter Jr.": {
+  "rating": 57
+ },
+ "Dillon Brooks": {
+  "rating": 57
+ },
+ "Quentin Grimes": {
+  "rating": 56
+ },
+ "Zach Edey": {
+  "rating": 55
+ },
+ "Ace Bailey": {
+  "rating": 55
+ },
+ "Yaxel Lendeborg": {
+  "rating": 55
+ },
+ "Saddiq Bey": {
+  "rating": 55
+ },
+ "Nikola Vucevic": {
+  "rating": 55
+ },
+ "Deandre Ayton": {
+  "rating": 55
+ },
+ "Daniel Gafford": {
+  "rating": 55
+ },
+ "Mitchell Robinson": {
+  "rating": 55
+ },
+ "Santi Aldama": {
+  "rating": 55
+ },
+ "Davion Mitchell": {
+  "rating": 55
+ },
+ "Collin Gillespie": {
+  "rating": 55
+ },
+ "Luguentz Dort": {
+  "rating": 55
+ },
+ "Rui Hachimura": {
+  "rating": 52
+ },
+ "Cam Spencer": {
+  "rating": 50
+ },
+ "Kyle Kuzma": {
+  "rating": 50
+ },
+ "Klay Thompson": {
+  "rating": 48
+ },
+ "Jordan Poole": {
+  "rating": 48
+ },
+ "Scoot Henderson": {
+  "rating": 48
+ },
+ "Zaccharie Risacher": {
+  "rating": 48
+ },
+ "Brook Lopez": {
+  "rating": 48
+ }
 }

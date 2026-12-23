@@ -1,5 +1,5 @@
 // Numbers shared by the on-page result summary and the PNG share card.
-import { RULES } from "./engine.js?v=17";
+import { RULES } from "./engine.js?v=18";
 
 export const PAY_MIN = 150e6, PAY_MAX = 235e6;
 const PAY_LOW = 80e6, LOW_PART = 0.2; // payrolls under PAY_MIN are squeezed into the first fifth, so they still show

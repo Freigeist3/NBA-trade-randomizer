@@ -1,4 +1,4 @@
-import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=17";
+import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=18";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -7,7 +7,7 @@ const starN = (p) => p.star ?? starsOf(p.tv);
 const stars = (p) => { const n = starN(p); return "★".repeat(n) + "<i>" + "★".repeat(5 - n) + "</i>"; };
 const ord = (r) => (r === 1 ? "1st" : "2nd");
 let ctx = null;
-import { summarize, payPct, PAY_MARKS } from "./summary.js?v=17";
+import { summarize, payPct, PAY_MARKS } from "./summary.js?v=18";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;

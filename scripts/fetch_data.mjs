@@ -3,7 +3,7 @@
 // Çalıştır: node scripts/fetch_data.mjs   (Node 20+)
 import fs from "node:fs/promises";
 import path from "node:path";
-import { evaluate, assignStars } from "../js/value.js";
+import { evaluate, assignStars, starOfLevel } from "../js/value.js";
 import { parseFutureDraft, buildPickTable } from "./realgm_picks.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -198,16 +198,16 @@ async function main() {
   try { overrides = JSON.parse(await fs.readFile(path.join(ROOT, "overrides.json"), "utf8")); } catch {}
   for (const t of teams) {
     for (const p of t.players) {
-      const e = evaluate({ ...p, yl: p.yearsLeft, cur: rawStats[p.id] ?? null, prev: rawPrev[p.id] ?? null, contract: contracts[`${t.abbr}|${norm(p.name)}`] ?? null });
-      p.tv = e.tv; p.ovr = e.ovr;
       const o = overrides[p.id] ?? overrides[p.name];
+      const e = evaluate({ ...p, rating: o?.rating, yl: p.yearsLeft, cur: rawStats[p.id] ?? null, prev: rawPrev[p.id] ?? null, contract: contracts[`${t.abbr}|${norm(p.name)}`] ?? null });
+      p.tv = e.tv; p.ovr = e.ovr;
       if (o && typeof o.value === "number") p.tv = o.value;
       if (o && o.noTrade === true) p.noTrade = true;
     }
   }
   const rated = teams.flatMap((t) => t.players).filter((p) => !p.salaryEst && p.salary >= 1_200_000);
   const starCuts = assignStars(rated);
-  for (const t of teams) for (const p of t.players) if (p.star == null) p.star = 1;
+  for (const t of teams) for (const p of t.players) if (p.star == null) p.star = starOfLevel(p.ovr);
 
   // 5) Sağlık kontrolü: bozuk veriyle siteyi ezme
   const total = teams.reduce((s, t) => s + t.players.length, 0);

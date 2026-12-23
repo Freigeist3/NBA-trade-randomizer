@@ -310,14 +310,17 @@ export function generateTrade(stA, stB, mode = "balanced", rng = Math.random) {
   const meaningful = (c) => Math.max(c.A.best, c.B.best) >= (crazy ? 40 : 45) && Math.min(c.A.best, c.B.best) >= (crazy ? 0 : 24);
 
   // A post people want to argue about has at least one recognisable name (3 stars or more).
+  // The stars on screen must not look lopsided: the best player on each side is at most one star apart.
+  const top = (s) => Math.max(0, ...s.players.map((p) => p.star ?? starsOf(p.tv)));
+  const looksFair = (c) => !c.A.n || !c.B.n || Math.abs(top(c.A) - top(c.B)) <= 1;
   const headliner = (c) => [...c.A.players, ...c.B.players].some((p) => (p.star ?? starsOf(p.tv)) >= 3 && !isBargain(p));
 
   let pool;
   if (!crazy) {
-    pool = cands.filter((c) => meaningful(c) && headliner(c) && starGap(c) <= 1 && c.winwin >= 0.78);
-    if (!pool.length) pool = cands.filter((c) => meaningful(c) && headliner(c) && starGap(c) <= 1 && c.winwin >= 0.7);
-    if (!pool.length) pool = cands.filter((c) => meaningful(c) && starGap(c) <= 1 && c.winwin >= 0.78);
-    if (!pool.length) pool = cands.filter((c) => starGap(c) <= 1 && c.winwin >= 0.7);
+    pool = cands.filter((c) => meaningful(c) && headliner(c) && looksFair(c) && starGap(c) <= 1 && c.winwin >= 0.78);
+    if (!pool.length) pool = cands.filter((c) => meaningful(c) && headliner(c) && looksFair(c) && starGap(c) <= 1 && c.winwin >= 0.7);
+    if (!pool.length) pool = cands.filter((c) => meaningful(c) && looksFair(c) && starGap(c) <= 1 && c.winwin >= 0.78);
+    if (!pool.length) pool = cands.filter((c) => meaningful(c) && looksFair(c) && starGap(c) <= 1 && c.winwin >= 0.7);
     if (!pool.length) return null;
     for (const th of [0.9, 0.82, 0.74, 0.62, 0.5]) {
       const list = pool.filter((c) => c.ratio >= th);

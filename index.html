@@ -26,8 +26,8 @@
     }
   </script>
   <link rel="preload" href="fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="modulepreload" href="js/engine.js?v=17">
-  <link rel="stylesheet" href="css/style.css?v=17">
+  <link rel="modulepreload" href="js/engine.js?v=18">
+  <link rel="stylesheet" href="css/style.css?v=18">
   <script>
     // Start downloading the data right away, in parallel with the scripts.
     window.__league = fetch("data/league.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
@@ -69,7 +69,7 @@
       </div>
     </div>
 
-    <footer>Data: ESPN, Basketball-Reference. Stars are estimated from salary, age and stats; they are not an official rating.</footer>
+    <footer>Data: ESPN, Basketball-Reference. Stars are our own estimate of how good a player is now; they are not an official rating.</footer>
   </div>
   <div id="picker" class="picker" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Pick your team">
@@ -79,6 +79,6 @@
       <button id="unpin" class="ghost" type="button" hidden>Unpin team</button>
     </div>
   </div>
-  <script type="module" src="js/app.js?v=17"></script>
+  <script type="module" src="js/app.js?v=18"></script>
 </body>
 </html>

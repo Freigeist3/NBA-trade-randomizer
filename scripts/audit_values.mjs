@@ -9,10 +9,11 @@ const read = (f, d = {}) => { try { return JSON.parse(fs.readFileSync(path.join(
 const league = read("league.json"), cur = read("stats.json"), prev = read("stats_prev.json"), contracts = read("contracts.json");
 const norm = (n) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.'’\-]/g, "").replace(/\b(jr|sr|ii|iii|iv)\b/g, "").replace(/\s+/g, " ").trim();
 
+const overrides = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, "overrides.json"), "utf8")); } catch { return {}; } })();
 const rows = [];
 for (const t of league.teams) for (const p of t.players) {
   if (p.salaryEst) continue;
-  const input = { ...p, cur: cur[p.id] ?? null, prev: prev[p.id] ?? null, contract: contracts[`${t.abbr}|${norm(p.name)}`] ?? null };
+  const input = { ...p, rating: (overrides[p.id] ?? overrides[p.name])?.rating, cur: cur[p.id] ?? null, prev: prev[p.id] ?? null, contract: contracts[`${t.abbr}|${norm(p.name)}`] ?? null };
   const e = evaluate(input);
   const m = input.cur;
   rows.push({

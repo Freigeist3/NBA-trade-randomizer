@@ -30,6 +30,8 @@ const AGE_MULT = { 19: 1.12, 20: 1.1, 21: 1.08, 22: 1.06, 23: 1.04, 24: 1.02, 25
 export const ageMult = (age) => (age == null ? 1 : age <= 19 ? 1.12 : age >= 37 ? 0.74 : AGE_MULT[age]);
 
 const PRIOR_MINUTES = 200;
+const SALARY_OVR = [[2, 30], [10, 42], [20, 50], [30, 58], [40, 66], [50, 72], [62, 76]]; // $M -> level
+const UNRATED_MAX = 65.9; // without a hand-set rating a player tops out at 2 stars
 
 // Game Score (Hollinger) with rebounds folded into one number and slightly more credit for defensive events.
 export function gameScore(m) {
@@ -89,7 +91,16 @@ export function evaluate(p) {
   if (prev) parts.push({ perf: prev.perf, w: prev.min * prevDecay(p.age) });
   const wSum = parts.reduce((s, x) => s + x.w, 0);
   const perf = parts.reduce((s, x) => s + x.perf * x.w, 0) / wSum;
-  const ovr = interp(perf, PERF_TO_OVR);
+  const boxOvr = interp(perf, PERF_TO_OVR);
+  // Level of play. Box scores miss defence and pad cheap bench players, so two more signals are mixed in:
+  // a hand-set rating (overrides.json), or else what teams already pay a veteran (only ever raises the number).
+  let ovr = boxOvr;
+  if (typeof p.rating === "number") ovr = 0.75 * p.rating + 0.25 * boxOvr;
+  else {
+    const sal = (p.salary || 0) / 1e6;
+    if ((p.exp ?? 0) >= 5 || sal > 16) ovr = Math.max(ovr, 0.75 * ovr + 0.25 * interp(sal, SALARY_OVR));
+    ovr = Math.min(ovr, UNRATED_MAX);
+  }
 
   const mult = ageMult(p.age);
   let tv = clamp(20 + (ovr - 20) * mult, 1, 100); // age scales the part above a replacement-level floor
@@ -114,11 +125,14 @@ export function evaluate(p) {
 
 export const computeTradeValue = (p) => evaluate(p).tv;
 
-// Star ratings are relative to the league: top 12 = 5, next 28 = 4, next 60 = 3, next 120 = 2, rest = 1.
+// Stars show how good a player is now (not what he would fetch in a trade: age and contract are in tv).
+export const STAR_LEVELS = [87, 77, 63, 46]; // minimum level for 5, 4, 3, 2 stars
+export const starOfLevel = (ovr) => (ovr >= STAR_LEVELS[0] ? 5 : ovr >= STAR_LEVELS[1] ? 4 : ovr >= STAR_LEVELS[2] ? 3 : ovr >= STAR_LEVELS[3] ? 2 : 1);
+// The trade engine compares values on the same 1-5 idea; its cut-offs stay league relative (top 12, next 28, ...).
 export const STAR_CUTS = [12, 40, 100, 220];
 export function assignStars(players) {
   const sorted = [...players].sort((a, b) => b.tv - a.tv);
-  sorted.forEach((p, i) => { p.star = i < STAR_CUTS[0] ? 5 : i < STAR_CUTS[1] ? 4 : i < STAR_CUTS[2] ? 3 : i < STAR_CUTS[3] ? 2 : 1; });
+  sorted.forEach((p) => { p.star = starOfLevel(p.ovr); });
   const at = (n) => sorted[Math.min(n, sorted.length) - 1]?.tv ?? 0;
-  return { 5: at(STAR_CUTS[0]), 4: at(STAR_CUTS[1]), 3: at(STAR_CUTS[2]), 2: at(STAR_CUTS[3]) }; // minimum tv for each star level
+  return { 5: at(STAR_CUTS[0]), 4: at(STAR_CUTS[1]), 3: at(STAR_CUTS[2]), 2: at(STAR_CUTS[3]) }; // minimum tv for each engine tier
 }
