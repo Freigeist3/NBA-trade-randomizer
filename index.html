@@ -6,8 +6,8 @@
   <title>NBA Trade Randomizer</title>
   <link rel="icon" href="data:,">
   <link rel="preload" href="fonts/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="modulepreload" href="js/engine.js?v=10">
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="modulepreload" href="js/engine.js?v=11">
+  <link rel="stylesheet" href="css/style.css?v=11">
   <script>
     // Start downloading the data right away, in parallel with the scripts.
     window.__league = fetch("data/league.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
@@ -38,16 +38,16 @@
     <div class="reveal">
       <div class="reveal-inner">
         <section id="result" class="result"></section>
-        <p id="tag" class="tag"></p>
+        <div id="tag" class="tag"></div>
         <div class="actions">
           <button id="again" class="ghost">Same teams, new trade</button>
-          <button id="download" class="ghost">Instagram image (PNG)</button>
+          <button id="download" class="share"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share photo</button>
         </div>
       </div>
     </div>
 
     <footer>Data: ESPN, Basketball-Reference. Stars are estimated from salary, age and stats; they are not an official rating.</footer>
   </div>
-  <script type="module" src="js/app.js?v=10"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

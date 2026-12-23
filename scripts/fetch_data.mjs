@@ -4,6 +4,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { evaluate, assignStars } from "../js/value.js";
+import { parseFutureDraft, buildPickTable } from "./realgm_picks.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba";
@@ -216,6 +217,31 @@ async function main() {
   }
 
 
+  // 5b) Future draft picks (ESPN has no public data for them; RealGM lists who holds what). Soft-fail: keep the last good table.
+  let pickTable = null;
+  try {
+    const byYear = {};
+    for (const y of [2027, 2028, 2029, 2030]) {
+      const r = await fetch(`https://basketball.realgm.com/nba/draft/future_drafts/summary/${y}`, { headers: { "user-agent": "Mozilla/5.0 (compatible; nba-trade-randomizer; daily)" } });
+      if (!r.ok) throw new Error(`RealGM ${y}: HTTP ${r.status}`);
+      byYear[y] = parseFutureDraft(await r.text(), y);
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    const last = (n) => n.trim().split(/\s+/).pop().toLowerCase();
+    const byName = {};
+    for (const t of teams) byName[last(t.name)] = t.abbr;
+    const named = Object.fromEntries(Object.entries(byYear).map(([y, m]) => [y, Object.fromEntries(Object.entries(m).map(([n, v]) => [last(n), v]))]));
+    pickTable = buildPickTable(named, byName);
+    const nTeams = Object.keys(pickTable).length, nPicks = Object.values(pickTable).reduce((s, e) => s + e.picks.length, 0);
+    debug.picks = { teams: nTeams, tradeablePicks: nPicks };
+    if (nTeams < 30 || nPicks < 100) throw new Error(`pick table looks wrong: ${nTeams} teams, ${nPicks} picks`);
+    console.log(`Picks: ${nPicks} tradeable picks for ${nTeams} teams`);
+  } catch (e) {
+    console.warn("Pick fetch failed, keeping previous table:", e.message);
+    debug.picks = { error: e.message };
+    try { const old = JSON.parse(await fs.readFile(path.join(ROOT, "data/league.json"), "utf8")); pickTable = Object.fromEntries(old.teams.filter((t) => t.picks).map((t) => [t.abbr, { picks: t.picks, firstCount: t.firstCount }])); if (!Object.keys(pickTable).length) pickTable = null; } catch { pickTable = null; }
+  }
+
   // 6) Görseller
   const jobs = [];
   for (const t of teams) {
@@ -232,6 +258,7 @@ async function main() {
     teams: teams.map((t) => ({
       id: t.id, abbr: t.abbr, name: t.name, color: t.color, w: t.w ?? null, l: t.l ?? null,
       logo: `assets/logos/${t.abbr.toLowerCase()}.png`,
+      ...(pickTable?.[t.abbr] ? { picks: pickTable[t.abbr].picks, firstCount: pickTable[t.abbr].firstCount } : {}),
       players: t.players.map((p) => ({
         id: p.id, name: p.name, pos: p.pos, age: p.age, salary: p.salary, salaryEst: p.salaryEst, tv: p.tv, ovr: p.ovr, star: p.star, noTrade: p.noTrade, yl: p.yearsLeft, exp: p.exp, dr: p.draft,
         headshot: `assets/players/${p.id}.png`,

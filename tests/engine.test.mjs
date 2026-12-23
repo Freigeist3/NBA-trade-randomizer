@@ -22,7 +22,22 @@ function fakeTeam(i) {
   return { abbr: `T${i}`, w, l: 28 - w, players };
 }
 
+// Real-looking pick ownership: each team keeps most of its own picks, trades a few away, and holds some from others.
+function assignPicks(teams) {
+  for (const t of teams) { t.picks = []; t.firstCount = {}; }
+  for (const t of teams) {
+    for (const year of PICK_YEARS) for (const round of [1, 2]) {
+      const r = rng();
+      const gone = round === 1 ? r < 0.2 : r < 0.35;
+      const owner = gone ? teams[(teams.indexOf(t) + rint(1, 29)) % 30] : t;
+      owner.picks.push({ year, round, from: t.abbr });
+    }
+  }
+  for (const t of teams) for (const y of PICK_YEARS) t.firstCount[y] = t.picks.filter((k) => k.year === y && k.round === 1).length;
+}
+
 const teams = Array.from({ length: 30 }, (_, i) => fakeTeam(i));
+assignPicks(teams);
 const league = { teams, starCuts: { 5: 85, 4: 68, 3: 53, 2: 32 } };
 const ctx = buildContext(league);
 const states = teams.map((t) => makeState(t, ctx));
@@ -35,7 +50,7 @@ function verify(st, giveP, giveK, getP, getK, waives) {
   const after = st.payroll - out + inn;
   const rosterNow = st.roster.length;
   for (const p of giveP) if (!st.roster.includes(p) || p.noTrade) return "player not tradable/owned";
-  for (const k of giveK) if (k.team !== st.team.abbr) return "pick not owned";
+  for (const k of giveK) if (k.holder !== st.team.abbr || !st.team.picks.some((o) => o.year === k.year && o.round === k.round && o.from === k.team)) return "pick not owned";
   if (giveK.length > 3 || getK.length > 3) return "too many picks";
   const size = rosterNow - giveP.length + getP.length;
   const need = Math.max(0, size - Math.max(15, rosterNow));
@@ -52,9 +67,13 @@ function verify(st, giveP, giveK, getP, getK, waives) {
   }
   if (after > RULES.apron1 && inn > out) return "apron1";
   if (after > RULES.apron2 && giveP.length > 1) return "apron2 aggregation";
-  // Stepien: no two consecutive drafts without a 1st
-  const has = (y) => (!giveK.some((k) => k.round === 1 && k.year === y)) || getK.some((k) => k.round === 1 && k.year === y);
-  for (let i = 0; i < PICK_YEARS.length - 1; i++) if (!has(PICK_YEARS[i]) && !has(PICK_YEARS[i + 1])) return "stepien";
+  // Stepien: no two consecutive drafts without a 1st (only flagged when the trade makes it worse)
+  const cnt = (y, d) => st.team.firstCount[y] - (d ? giveK.filter((k) => k.round === 1 && k.year === y).length : 0) + (d ? getK.filter((k) => k.round === 1 && k.year === y).length : 0);
+  for (let i = 0; i < PICK_YEARS.length - 1; i++) {
+    const [y1, y2] = [PICK_YEARS[i], PICK_YEARS[i + 1]];
+    const badAfter = cnt(y1, true) < 1 && cnt(y2, true) < 1, badBefore = cnt(y1, false) < 1 && cnt(y2, false) < 1;
+    if (badAfter && !badBefore) return "stepien";
+  }
   if (!giveP.length && !giveK.length) return "empty side";
   return null;
 }

@@ -89,11 +89,15 @@ export function makeState(team, ctx) {
   const payroll = roster.reduce((s, p) => s + p.salary, 0);
   const pool = roster.filter((p) => !p.noTrade);
   const waivable = roster.filter((p) => p.salary <= RULES.waiveMaxSalary && p.tv <= RULES.waiveMaxTv).sort((a, b) => a.tv - b.tv || a.salary - b.salary);
+  // Real pick ownership comes from the data (team.picks); without it each team is assumed to own its own picks.
+  const owned = team.picks ?? PICK_YEARS.flatMap((year) => [1, 2].map((round) => ({ year, round, from: team.abbr })));
+  const picks = owned
+    .filter((k) => PICK_YEARS.includes(k.year) && ctx?.info?.[k.from])
+    .map((k) => ({ kind: "pick", id: `${k.from}-${k.year}-${k.round}`, team: k.from, holder: team.abbr, year: k.year, round: k.round, tv: pickTv(k.round, k.year, ctx.info[k.from].slot), salary: 0 }));
   const inf = ctx?.info?.[team.abbr];
-  const picks = inf
-    ? PICK_YEARS.flatMap((year) => [1, 2].map((round) => ({ kind: "pick", id: `${team.abbr}-${year}-${round}`, team: team.abbr, year, round, tv: pickTv(round, year, inf.slot), salary: 0 })))
-    : [];
-  return { team, roster, payroll, pool, picks, waivable, stage: inf?.stage ?? "M" };
+  const firstCount = {};
+  for (const y of PICK_YEARS) firstCount[y] = team.firstCount?.[y] ?? picks.filter((k) => k.year === y && k.round === 1).length;
+  return { team, roster, payroll, pool, picks, firstCount, waivable, stage: inf?.stage ?? "M" };
 }
 
 // ---- packages ----
@@ -168,10 +172,8 @@ function pickBundles(st) {
 
 // Stepien rule: a team may not be left without a 1st-round pick in two consecutive drafts.
 export function stepienOk(st, outPicks, inPicks) {
-  const own = new Set(st.picks.filter((p) => p.round === 1).map((p) => p.year));
-  const gone = new Set(outPicks.filter((p) => p.round === 1).map((p) => p.year));
-  const got = new Set(inPicks.filter((p) => p.round === 1).map((p) => p.year));
-  const has = (y) => (own.has(y) && !gone.has(y)) || got.has(y);
+  const delta = (list, y) => list.filter((p) => p.round === 1 && p.year === y).length;
+  const has = (y) => (st.firstCount[y] ?? 0) - delta(outPicks, y) + delta(inPicks, y) >= 1;
   for (let i = 0; i < PICK_YEARS.length - 1; i++) if (!has(PICK_YEARS[i]) && !has(PICK_YEARS[i + 1])) return false;
   return true;
 }
@@ -308,6 +310,8 @@ export function generateTrade(stA, stB, mode = "balanced", rng = Math.random) {
     mode,
     ratio,
     winwin: chosen.winwin,
+    aValue: A.value,
+    bValue: B.value,
     aSends: A.players,
     bSends: B.players,
     aPicks: A.picks,

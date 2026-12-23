@@ -1,4 +1,4 @@
-import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=10";
+import { makeState, buildContext, generateTrade, starsOf } from "./engine.js?v=11";
 
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
@@ -7,6 +7,7 @@ const starN = (p) => p.star ?? starsOf(p.tv);
 const stars = (p) => { const n = starN(p); return "★".repeat(n) + "<i>" + "★".repeat(5 - n) + "</i>"; };
 const ord = (r) => (r === 1 ? "1st" : "2nd");
 let ctx = null;
+import { summarize, payPct, PAY_MARKS } from "./summary.js?v=11";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (n) => Math.floor(Math.random() * n);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -169,19 +170,35 @@ function col(side, team, list, picks, waives) {
       <div class="stars">${stars(p)}</div></div></div>`).join("");
   const pk = picks.map((k, i) => `<div class="pl pick" style="--i:${n + i}"><div class="ph pk">${k.year}</div><div>
       <div class="nm">${k.year} ${ord(k.round)}-round pick</div>
-      <div class="meta">${k.team} own pick</div></div></div>`).join("");
+      <div class="meta">${k.team === k.holder ? "Own pick" : "From " + k.team}</div></div></div>`).join("");
   const wv = waives.length ? `<div class="waive">Would waive ${waives.map((w) => w.name).join(" and ")} to open a roster spot</div>` : "";
   return `<div class="col ${side}">
     <div class="chead"><small>${team.abbr} sends</small><span>${team.name}</span></div>
     ${pl}${pk}${wv}
   </div>`;
 }
-function tagText(t) {
-  return `<b>Balanced trade</b> · value balance ${Math.round(t.ratio * 100)}%`;
+const hex = (t) => "#" + (t.color || "888888");
+function payRow(team, pay) {
+  const up = pay.after > pay.before;
+  return `<div class="prow"><b>${team.abbr}</b>
+    <div class="ptrack">${PAY_MARKS.map((m) => `<u style="left:${(payPct(m.v) * 100).toFixed(1)}%"></u>`).join("")}
+      <i class="pfill" style="width:${(payPct(pay.after) * 100).toFixed(1)}%;background:${hex(team)}"></i>
+      <s class="pbefore" style="left:${(payPct(pay.before) * 100).toFixed(1)}%"></s></div>
+    <span class="pnum">${money(pay.before)} <em>${up ? "↗" : "↘"}</em> ${money(pay.after)}</span></div>`;
+}
+function summaryHtml(t) {
+  const s = summarize(t);
+  const axis = `<div class="paxis">${PAY_MARKS.map((m) => `<span style="left:${(payPct(m.v) * 100).toFixed(1)}%" title="${m.key === "Cap" ? "Salary cap" : m.key === "Tax" ? "Tax line" : m.key === "A1" ? "First apron" : "Second apron"}">${m.key}</span>`).join("")}</div>`;
+  return `<div class="chips"><span class="chip dark">Balanced trade</span>${s.chips.map((c) => `<span class="chip">${c}</span>`).join("")}</div>
+    <div class="meter">
+      <div class="mtop"><span>${teamA.abbr} sends ${s.shareA}%</span><b>${s.balance}% balanced</b><span>${teamB.abbr} sends ${s.shareB}%</span></div>
+      <div class="mbar"><i style="width:${s.shareA}%;background:${hex(teamA)}"></i><i style="width:${s.shareB}%;background:${hex(teamB)}"></i><u></u></div>
+    </div>
+    <div class="pay"><div class="plabel">Payroll after the trade</div><div class="prows"><div class="paxrow"><b></b>${axis}<span class="pnum"></span></div>${payRow(teamA, trade.payroll.a)}${payRow(teamB, trade.payroll.b)}</div></div>`;
 }
 function renderResult() {
   $("#result").innerHTML = col("left", teamA, trade.aSends, trade.aPicks, trade.aWaives) + col("right", teamB, trade.bSends, trade.bPicks, trade.bWaives);
-  $("#tag").innerHTML = `${tagText(trade)}<br>${teamA.abbr} payroll ${money(trade.payroll.a.before)} → ${money(trade.payroll.a.after)} · ${teamB.abbr} payroll ${money(trade.payroll.b.before)} → ${money(trade.payroll.b.after)}`;
+  $("#tag").innerHTML = summaryHtml(trade);
   // restart animations
   for (const el of [$("#tag"), document.querySelector(".actions")]) { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
 }
@@ -255,70 +272,133 @@ async function again() {
   busy = false;
 }
 
-// ---------- Instagram card (1080x1350) ----------
+// ---------- Share card (1080x1350) ----------
 const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 const FONT = '"Outfit", system-ui, sans-serif';
 
-async function downloadCard() {
-  try { await Promise.all([document.fonts.load(`700 30px Outfit`), document.fonts.load(`300 30px Outfit`)]); } catch {}
-  const W = 1080, H = 1350, INK = "#2a2418", MUTE = "#8a7f66";
+const rrect = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+const fit = (g, txt, maxW, size, weight) => { let sz = size; g.font = `${weight} ${sz}px ${FONT}`; while (g.measureText(txt).width > maxW && sz > 14) { sz -= 1; g.font = `${weight} ${sz}px ${FONT}`; } };
+
+async function renderCard() {
+  try { await Promise.all([document.fonts.load(`700 30px Outfit`), document.fonts.load(`600 30px Outfit`), document.fonts.load(`300 30px Outfit`)]); } catch {}
+  const W = 1080, H = 1350, INK = "#2a2418", MUTE = "#8a7f66", LINE = "#e6dcc9", CHIP = "#f0e7d5";
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d");
   const bgc = g.createRadialGradient(W / 2, 420, 60, W / 2, 420, 1000); bgc.addColorStop(0, "#fffdf9"); bgc.addColorStop(1, "#f2e9d8"); g.fillStyle = bgc; g.fillRect(0, 0, W, H);
-  g.textAlign = "center"; g.fillStyle = INK;
-  g.textAlign = "left";
-  g.font = `300 50px ${FONT}`; const w1 = g.measureText("NBA ").width;
-  g.font = `700 50px ${FONT}`; const w2 = g.measureText("TRADE RANDOMIZER").width;
+  const sm = summarize(trade);
+
+  // title
+  g.textAlign = "left"; g.fillStyle = INK;
+  g.font = `300 46px ${FONT}`; const w1 = g.measureText("NBA ").width;
+  g.font = `700 46px ${FONT}`; const w2 = g.measureText("TRADE RANDOMIZER").width;
   const x0 = (W - w1 - w2) / 2;
-  g.font = `300 50px ${FONT}`; g.fillText("NBA ", x0, 100);
-  g.font = `700 50px ${FONT}`; g.fillText("TRADE RANDOMIZER", x0 + w1, 100);
-  g.textAlign = "center";
-  g.fillStyle = MUTE; g.font = `300 28px ${FONT}`;
-  g.fillText("Balanced trade", W / 2, 148);
+  g.font = `300 46px ${FONT}`; g.fillText("NBA ", x0, 88);
+  g.font = `700 46px ${FONT}`; g.fillText("TRADE RANDOMIZER", x0 + w1, 88);
 
+  // chips: Balanced trade + trade shape
+  const chips = [["BALANCED TRADE", true], ...sm.chips.map((t) => [t.toUpperCase(), false])];
+  g.font = `600 22px ${FONT}`;
+  const widths = chips.map(([t]) => g.measureText(t).width + 44);
+  let cx0 = (W - widths.reduce((a, b) => a + b, 0) - 14 * (chips.length - 1)) / 2;
+  chips.forEach(([t, dark], i) => {
+    rrect(g, cx0, 118, widths[i], 44, 22);
+    if (dark) { g.fillStyle = INK; g.fill(); g.fillStyle = "#fbf6ee"; } else { g.strokeStyle = "#d6c9ab"; g.lineWidth = 2; g.stroke(); g.fillStyle = INK; }
+    g.textAlign = "center"; g.fillText(t, cx0 + widths[i] / 2, 148);
+    cx0 += widths[i] + 14;
+  });
+
+  // logos and team names
   const [la, lb] = await Promise.all([loadImg(teamA.logo), loadImg(teamB.logo)]);
-  for (const [im, cx] of [[la, 270], [lb, W - 270]]) {
-    if (im) { g.save(); g.shadowColor = "rgba(70,52,20,.3)"; g.shadowBlur = 36; g.shadowOffsetY = 16; g.drawImage(im, cx - 150, 190, 300, 300); g.restore(); }
+  const XA = 60, XB = 570, COLW = 450;
+  for (const [im, x] of [[la, XA], [lb, XB]]) if (im) g.drawImage(im, x + COLW / 2 - 100, 196, 200, 200);
+  g.textAlign = "center"; g.fillStyle = MUTE; g.font = `300 64px ${FONT}`; g.fillText("⇄", W / 2, 322);
+  for (const [t, x] of [[teamA, XA], [teamB, XB]]) {
+    g.fillStyle = INK; fit(g, t.name, COLW, 32, 600); g.fillText(t.name, x + COLW / 2, 440);
+    g.fillStyle = MUTE; g.font = `300 20px ${FONT}`; g.fillText(`${t.abbr} SENDS`.split("").join(" "), x + COLW / 2, 472);
   }
-  g.fillStyle = MUTE; g.font = `300 70px ${FONT}`; g.fillText("⇄", W / 2, 350);
-  g.fillStyle = INK; g.font = `600 32px ${FONT}`;
-  g.fillText(teamA.name, 270, 540); g.fillText(teamB.name, W - 270, 540);
 
-  async function side(list, picks, cx) {
-    const total = list.length * 226 + picks.length * 120;
-    const sc = Math.min(1, 700 / Math.max(total, 1));
-    let y = 585;
+  // asset rows
+  const Y0 = 500, Y1 = 985;
+  const rows = Math.max(trade.aSends.length + trade.aPicks.length, trade.bSends.length + trade.bPicks.length, 1);
+  const RH = Math.min(124, (Y1 - Y0) / rows);
+  const R = Math.min(48, RH * 0.38);
+  const ink = (n) => Math.round(n * Math.min(1, RH / 110 + 0.1));
+  async function side(list, picks, x) {
+    let y = Y0;
+    g.textAlign = "left";
     for (const p of list) {
+      g.strokeStyle = LINE; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + COLW, y); g.stroke();
       const im = await loadImg(p.headshot);
-      const R = 50 * sc;
-      g.save(); g.beginPath(); g.arc(cx, y + R, R, 0, Math.PI * 2); g.clip();
-      g.fillStyle = "#f0e7d5"; g.fillRect(cx - R, y, 2 * R, 2 * R);
-      if (im) { const r = Math.max(1, im.width / im.height); g.drawImage(im, cx - R * r, y, 2 * R * r, 2 * R); }
+      const cy = y + RH / 2;
+      g.save(); g.beginPath(); g.arc(x + R, cy, R, 0, Math.PI * 2); g.clip();
+      g.fillStyle = CHIP; g.fillRect(x, cy - R, 2 * R, 2 * R);
+      if (im) { const r = Math.max(1, im.width / im.height); g.drawImage(im, x + R - R * r, cy - R, 2 * R * r, 2 * R); }
       g.restore();
-      g.fillStyle = INK; g.font = `600 ${Math.round(30 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText(p.name, cx, y + 2 * R + 36 * sc + 4);
-      g.fillStyle = "#d48f00"; g.font = `${Math.round(26 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText("★".repeat(starN(p)), cx, y + 2 * R + 68 * sc + 4);
-      g.fillStyle = MUTE; g.font = `300 ${Math.round(24 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText(money(p.salary), cx, y + 2 * R + 96 * sc + 4);
-      y += 226 * sc;
+      const tx = x + 2 * R + 18, tw = COLW - 2 * R - 18;
+      g.fillStyle = INK; fit(g, p.name, tw, ink(29), 600); g.fillText(p.name, tx, cy - ink(8));
+      g.fillStyle = MUTE; fit(g, `${p.pos || ""} · ${p.age ?? "?"} yrs · ${money(p.salary)}`, tw, ink(21), 300); g.fillText(`${p.pos || ""} · ${p.age ?? "?"} yrs · ${money(p.salary)}`, tx, cy + ink(16));
+      g.fillStyle = "#d48f00"; g.font = `${ink(20)}px ${FONT}`; g.fillText("★".repeat(starN(p)), tx, cy + ink(42));
+      g.fillStyle = "#ddd3bf"; g.fillText("★".repeat(5 - starN(p)), tx + g.measureText("★".repeat(starN(p))).width, cy + ink(42));
+      y += RH;
     }
     for (const k of picks) {
-      const h = 96 * Math.max(sc, 0.75), w = 400;
-      g.fillStyle = "#f0e7d5"; g.beginPath(); g.roundRect(cx - w / 2, y, w, h, 18); g.fill();
-      g.fillStyle = INK; g.font = `600 ${Math.round(30 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText(`${k.year} ${ord(k.round)}-round pick`, cx, y + h * 0.48);
-      g.fillStyle = MUTE; g.font = `300 ${Math.round(22 * Math.max(sc, 0.8))}px ${FONT}`; g.fillText(`${k.team} own pick`, cx, y + h * 0.82);
-      y += 120 * sc;
+      g.strokeStyle = LINE; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + COLW, y); g.stroke();
+      const cy = y + RH / 2;
+      rrect(g, x, cy - R, 2 * R, 2 * R, 16); g.fillStyle = CHIP; g.fill();
+      g.fillStyle = INK; g.textAlign = "center"; g.font = `700 ${ink(22)}px ${FONT}`; g.fillText(String(k.year).slice(2) === "" ? "" : `'${String(k.year).slice(2)}`, x + R, cy + ink(8));
+      g.textAlign = "left";
+      const tx = x + 2 * R + 18, tw = COLW - 2 * R - 18;
+      g.fillStyle = INK; fit(g, `${k.year} ${ord(k.round)}-round pick`, tw, ink(29), 600); g.fillText(`${k.year} ${ord(k.round)}-round pick`, tx, cy - ink(4));
+      g.fillStyle = MUTE; g.font = `300 ${ink(21)}px ${FONT}`; g.fillText(k.team === k.holder ? "Own pick" : `From ${k.team}`, tx, cy + ink(24));
+      y += RH;
     }
   }
-  await side(trade.aSends, trade.aPicks, 270); await side(trade.bSends, trade.bPicks, W - 270);
+  await side(trade.aSends, trade.aPicks, XA); await side(trade.bSends, trade.bPicks, XB);
 
-  g.fillStyle = MUTE; g.font = `300 26px ${FONT}`;
-  g.fillText("Who won this trade?", W / 2, H - 40);
+  // summary panel
+  const PX = 60, PY = 1010, PW = W - 120, PH = 270;
+  rrect(g, PX, PY, PW, PH, 28); g.fillStyle = "rgba(240,231,213,.65)"; g.fill();
+  const IX = PX + 36, IW = PW - 72;
+  g.textAlign = "left"; g.fillStyle = MUTE; g.font = `300 22px ${FONT}`; g.fillText(`${teamA.abbr} sends ${sm.shareA}%`, IX, PY + 50);
+  g.textAlign = "right"; g.fillText(`${teamB.abbr} sends ${sm.shareB}%`, IX + IW, PY + 50);
+  g.textAlign = "center"; g.fillStyle = INK; g.font = `700 26px ${FONT}`; g.fillText(`${sm.balance}% balanced`, W / 2, PY + 50);
+  const bw = IW, bx = IX, by = PY + 66, bh = 20, wa = Math.round((bw - 4) * sm.shareA / 100);
+  g.save(); rrect(g, bx, by, bw, bh, 10); g.clip();
+  g.fillStyle = hex(teamA); g.fillRect(bx, by, wa, bh); g.fillStyle = hex(teamB); g.fillRect(bx + wa + 4, by, bw - wa - 4, bh);
+  g.restore();
+  g.fillStyle = INK; g.fillRect(bx + bw / 2 - 1.5, by - 5, 3, bh + 10);
 
-  c.toBlob((b) => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(b);
-    a.download = `trade-${teamA.abbr}-${teamB.abbr}.png`;
-    a.click();
-  }, "image/png");
+  // payroll rows
+  g.textAlign = "left"; g.fillStyle = MUTE; g.font = `300 20px ${FONT}`; g.fillText("PAYROLL AFTER THE TRADE", IX, PY + 134);
+  const tx0 = IX + 78, tw = 560, nx = IX + IW;
+  const pos = (v) => tx0 + tw * payPct(v);
+  g.textAlign = "center"; g.font = `400 16px ${FONT}`;
+  for (const m of PAY_MARKS) g.fillText(m.key, pos(m.v), PY + 160);
+  [[teamA, trade.payroll.a, PY + 192], [teamB, trade.payroll.b, PY + 232]].forEach(([t, pay, y]) => {
+    g.textAlign = "left"; g.fillStyle = INK; g.font = `700 22px ${FONT}`; g.fillText(t.abbr, IX, y + 8);
+    rrect(g, tx0, y - 8, tw, 16, 8); g.fillStyle = "#e6dcc9"; g.fill();
+    g.save(); rrect(g, tx0, y - 8, tw, 16, 8); g.clip(); g.fillStyle = hex(t); g.fillRect(tx0, y - 8, tw * payPct(pay.after), 16); g.restore();
+    g.strokeStyle = "rgba(42,36,24,.35)"; g.lineWidth = 2;
+    for (const m of PAY_MARKS) { g.beginPath(); g.moveTo(pos(m.v), y - 12); g.lineTo(pos(m.v), y + 12); g.stroke(); }
+    g.fillStyle = INK; g.fillRect(pos(pay.before) - 2, y - 13, 4, 26);
+    g.textAlign = "right"; g.fillStyle = INK; g.font = `400 21px ${FONT}`; g.fillText(`${money(pay.before)} ${pay.after > pay.before ? "↗" : "↘"} ${money(pay.after)}`, nx, y + 7);
+  });
+
+  g.textAlign = "center"; g.fillStyle = INK; g.font = `600 30px ${FONT}`; g.fillText("Who won this trade?", W / 2, H - 38);
+  return c;
+}
+
+async function shareCard() {
+  const c = await renderCard();
+  const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+  const name = `trade-${teamA.abbr}-${teamB.abbr}.png`;
+  const file = new File([blob], name, { type: "image/png" });
+  try {
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: "NBA Trade Randomizer" }); return; }
+  } catch (e) { if (e?.name === "AbortError") return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 // ---------- init ----------
@@ -341,7 +421,7 @@ async function init() {
   addEventListener("resize", () => { wheelA.measure(); wheelB.measure(); wheelA.render(); wheelB.render(); });
   $("#spin").addEventListener("click", spin);
   $("#again").addEventListener("click", again);
-  $("#download").addEventListener("click", downloadCard);
+  $("#download").addEventListener("click", shareCard);
 
 }
 init();
