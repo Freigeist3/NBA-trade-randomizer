@@ -3,7 +3,7 @@
  "statsError": null,
  "statsKeys": null,
  "statsSample": null,
- "statsParsed": 501,
+ "statsParsed": 500,
  "bbr": {
   "ok": 30,
   "failed": [],
