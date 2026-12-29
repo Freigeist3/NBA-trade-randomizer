@@ -8,7 +8,7 @@
   "ok": 30,
   "failed": [],
   "header": "2026-27",
-  "filled": 123,
+  "filled": 121,
   "stillMissing": [
    "Rafael Castro",
    "RayJ Dennis",
@@ -34,5 +34,5 @@
   "asOf": "2026-12-23",
   "liveError": "RealGM 2027: HTTP 403"
  },
- "estimatedSalaryCount": 88
+ "estimatedSalaryCount": 87
 }
