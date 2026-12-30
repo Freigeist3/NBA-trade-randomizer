@@ -8,7 +8,7 @@
   "ok": 30,
   "failed": [],
   "header": "2026-27",
-  "filled": 121,
+  "filled": 123,
   "stillMissing": [
    "Rafael Castro",
    "RayJ Dennis",
@@ -22,9 +22,9 @@
    "Kylan Boswell",
    "PJ Hall",
    "Tobe Awaka",
-   "Drew Peterson",
    "Jaylin Sellers",
-   "Zack Austin"
+   "Zack Austin",
+   "Norchad Omier"
   ]
  },
  "statsPrevParsed": 582,
@@ -34,5 +34,5 @@
   "asOf": "2026-12-23",
   "liveError": "RealGM 2027: HTTP 403"
  },
- "estimatedSalaryCount": 87
+ "estimatedSalaryCount": 88
 }
